@@ -1,0 +1,18 @@
+[project]
+name = "opti"
+version = "0.0.0"  # aucune version publiée : la première est décidée par l'utilisateur (CLAUDE.md)
+description = "Optimiseur Windows 11 pour joueurs"
+requires-python = ">=3.12"
+license = "GPL-3.0-only"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["gpu-auto-tweak"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S602", "S605", "PLW1510"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

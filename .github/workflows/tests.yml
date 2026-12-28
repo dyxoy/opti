@@ -54,6 +54,11 @@ jobs:
           exit 1
       - name: Dépendances
         run: pip install -e "./gpu-auto-tweak[dev]"
+      - name: Optimiseur, style et écritures aux endroits prévus
+        shell: bash
+        run: |
+          ruff check .
+          python scripts/verifier_ecritures.py
       - name: Tests d'opti
         run: python -m pytest -q tests
       - name: Gpu-auto-tweak, écritures par le module de sécurité et fichiers du dépôt
