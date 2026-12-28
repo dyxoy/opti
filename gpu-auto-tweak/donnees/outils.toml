@@ -1,0 +1,166 @@
+# Versions testées des outils externes (SPEC.md §11.2). Fichier UNIQUE : une version plus récente
+# n'est proposée qu'après mise à jour de ce fichier dans une nouvelle version de gpu-tuner.
+#
+# sha256 vide = empreinte pas encore relevée sur un vrai PC (TESTS_PC.md, tests 6 et 7) :
+# l'installation automatique de cet outil est alors refusée, seul le lien officiel est proposé.
+# Les empreintes déjà présentes viennent des manifestes winget officiels (microsoft/winget-pkgs) ;
+# elles seront confirmées sur le PC (« à tester sur le PC »).
+#
+# domaines_editeur : sur un hébergeur partagé (github.com…), toujours avec le compte de l'éditeur
+# (« github.com/Compte ») : n'importe qui peut publier sur github.com.
+
+[[outil]]
+id = "furmark2"
+nom = "FurMark 2"
+role = "Charge lourde et constante, chaleur, puissance, artefacts"
+editeur = "Geeks3D"
+licence = "Propriétaire, gratuit"
+url_licence = "https://geeks3d.com/furmark/"
+facultatif = false
+requis_pour = ["lourde", "legere", "creneaux"]
+version = "2.10.2.0"
+source = "winget:Geeks3D.FurMark.2"
+url_editeur = "https://geeks3d.com/downloads/2025/fm2/2_10_dbc69dd0a08da5ff09169a4fc759ddaa/FurMark_2.10.2_Win64_Setup.exe"
+domaines_editeur = ["geeks3d.com", "gpumagick.com"]
+sha256 = "88C07E0C674676BB486D3D46D73605925983B3AFA8F292A2D9707AD919A3EA9B"
+# PC, 19/12/2026 : winget « Successfully verified installer hash » (cette empreinte), installé dans
+# C:\Program Files\Geeks3D\FurMark2_x64 (furmark.exe en ligne de commande, FurMark_GUI.exe) ; exécutables
+# NON signés : seule l'empreinte de l'installateur protège.
+# 20/12/2026 : url_editeur revérifiée sur le serveur de Geeks3D (même empreinte, 34 021 396 octets).
+signataire = ""
+taille_octets = 0
+options_silencieuses = ["/VERYSILENT", "/NORESTART"]
+
+[[outil]]
+id = "presentmon"
+nom = "PresentMon (console)"
+role = "Images par seconde et régularité"
+editeur = "Intel"
+licence = "MIT"
+url_licence = "https://github.com/GameTechDev/PresentMon/blob/main/LICENSE.txt"
+facultatif = false
+requis_pour = ["jeu"]
+version = "2.6.1.0"
+# PC, 19/12/2026 : paquet installé « par utilisateur » ; winget refuse de l'installer depuis une fenêtre
+# administrateur (« not permitted from an administrator context on packages installed within the user
+# scope »). À installer sans les droits administrateur.
+source = "winget:Intel.PresentMon.Console"
+url_editeur = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe"
+domaines_editeur = ["github.com/GameTechDev"]
+sha256 = "809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A"
+# PC, 19/12/2026 (sans droits administrateur : installé) : le fichier installé, presentmon.exe, a
+# exactement cette empreinte (l'installateur est l'exécutable lui-même) et porte une signature valide
+# « Intel Corporation ». Placé dans %LOCALAPPDATA%\Microsoft\WinGet\Packages\Intel.PresentMon.Console_…
+# avec l'alias « presentmon » ajouté au PATH (nouvelle fenêtre nécessaire).
+signataire = "Intel Corporation"
+taille_octets = 0
+options_silencieuses = []
+
+[[outil]]
+id = "blender_benchmark"
+nom = "Blender Benchmark (ligne de commande)"
+role = "Score GPU principal, ray tracing (OptiX, CUDA, HIP)"
+editeur = "Blender Foundation"
+licence = "GPL (Blender) ; licence des scènes à confirmer"
+url_licence = "https://opendata.blender.org/"
+facultatif = false
+requis_pour = ["score"]
+# PC, 19/12/2026 : le lanceur 3.1.0 (SHA-256 D8009DB3…7E62) répond « ERROR: The current launcher version is
+# no longer supported » et indique la 3.3.0 à cette adresse. Le serveur de Blender peut donc périmer un
+# lanceur : gpu-tuner doit reconnaître ce message et dire qu'une mise à jour de gpu-tuner est nécessaire (B3).
+version = "3.3.0"
+source = "url:https://download.blender.org/release/BlenderBenchmark2.0/launcher/benchmark-launcher-cli-3.3.0-windows.zip"
+url_editeur = ""
+domaines_editeur = ["blender.org"]
+# Relevée sur le PC le 19/12/2026 (benchmark-launcher-cli-3.3.0-windows.zip). Revérifiée le 20/12/2026 sur le
+# serveur officiel (même empreinte) ; la 3.3.0 est encore le lanceur Windows le plus récent publié.
+sha256 = "3F00BB68915800F14DDAD6877083544AA25C56AAC252B77B161BF7962EE67DDE"
+signataire = ""
+taille_octets = 0
+options_silencieuses = []
+
+[[outil]]
+id = "memtest_vulkan"
+nom = "memtest_vulkan"
+role = "Erreurs de mémoire vidéo"
+editeur = "GpuZelenograd"
+licence = "zlib"
+url_licence = "https://github.com/GpuZelenograd/memtest_vulkan/blob/main/LICENSE"
+facultatif = false
+requis_pour = ["vram"]
+version = "0.5.0"
+# Téléchargement automatique depuis la version officielle v0.5.0 du compte de l'éditeur sur GitHub : le
+# fichier Windows est choisi dans la liste officielle des fichiers de la version (même méthode que la
+# partie 2 de TESTS_PC.md), puis le PROGRAMME est vérifié par son empreinte, relevée sur le PC le
+# 19/12/2026 (memtest_vulkan-v0.5.0.exe, non signé) : directement, ou après décompression si c'est une
+# archive. L'empreinte du fichier téléchargé lui-même n'est pas nécessaire. À tester sur le PC.
+source = "github:GpuZelenograd/memtest_vulkan@v0.5.0"
+# 21/12/2026 : le fichier Windows de la v0.5.0 s'appelle « memtest_vulkan-v0.5.0.exe », sans « win » dans le
+# nom (l'ancien motif ne trouvait rien : 1re publication en échec). Seul .exe de la version ; son empreinte,
+# revérifiée le même jour au téléchargement, est celle relevée sur le PC.
+motif_fichier = "(?i)\\.exe$"
+sha256_programme = "09E67704210762AE8D8AD70FE6D71275EEFBE815CC2C0658CD5AFC8E231D0DF6"
+url_editeur = ""
+domaines_editeur = ["github.com/GpuZelenograd"]
+sha256 = ""
+signataire = ""
+taille_octets = 0
+options_silencieuses = []
+
+[[outil]]
+id = "supertuxkart"
+nom = "SuperTuxKart"
+role = "Charge de jeu : course de référence rejouée (option --benchmark)"
+editeur = "SuperTuxKart Team"
+licence = "GPL v3 (programme) ; données GPL, CC-BY, CC-BY-SA ou domaine public"
+url_licence = "https://github.com/supertuxkart/stk-code/blob/1.5/COPYING"
+facultatif = true
+requis_pour = ["jeu"]
+version = "1.5"
+# Fichier Windows de la version officielle 1.5 (compte GitHub supertuxkart). Empreinte relevée le 21/12/2026 sur
+# ce fichier (922 430 727 octets) ; son MD5 (1c5d8032…) est aussi celui publié pour le même fichier sur la page
+# SourceForge officielle du projet : les deux sources de l'éditeur concordent. Aucun contrat à accepter.
+# 922 Mo : trop lourd pour l'installateur, téléchargé à la première recherche. À tester sur le PC.
+source = "url:https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-win.zip"
+url_editeur = ""
+domaines_editeur = ["github.com/supertuxkart"]
+sha256 = "9DF7E2D67E8562127A3BB633030F1BD4EE77FA9E7F0AE110897473025AF8ACDC"
+signataire = ""
+taille_octets = 922430727
+options_silencieuses = []
+
+[[outil]]
+id = "wukong_benchmark"
+nom = "Black Myth: Wukong Benchmark Tool"
+role = "Charge de jeu avec ray tracing"
+editeur = "Game Science (via Steam)"
+licence = "Accord de souscription Steam + EULA du jeu"
+url_licence = "https://store.steampowered.com/app/3132990"
+facultatif = true
+requis_pour = ["jeu"]
+version = "steam"
+source = "steam:3132990"
+url_editeur = ""
+domaines_editeur = ["steampowered.com"]
+sha256 = ""
+signataire = ""
+taille_octets = 0
+options_silencieuses = []
+
+[[outil]]
+id = "ffxiv_benchmark"
+nom = "Final Fantasy XIV Evercold / Dawntrail Benchmark"
+role = "Charge de jeu modérée, fréquences hautes"
+editeur = "Square Enix"
+licence = "Accord de licence Square Enix (accepté sur le site officiel)"
+url_licence = "https://na.finalfantasyxiv.com/benchmark/"
+facultatif = true
+requis_pour = ["jeu", "legere"]
+version = "evercold"
+source = "page:https://na.finalfantasyxiv.com/benchmark/"
+url_editeur = ""
+domaines_editeur = ["finalfantasyxiv.com"]
+sha256 = ""
+signataire = ""
+taille_octets = 0
+options_silencieuses = []

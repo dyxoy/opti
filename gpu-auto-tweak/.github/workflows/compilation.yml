@@ -1,0 +1,105 @@
+# Fabrique l'installateur Windows SANS le publier, pour savoir avant toute publication que PyInstaller et
+# Inno Setup fonctionnent. Le fichier produit est gardé 7 jours dans l'onglet Actions (« Artifacts »).
+# Vérifie aussi que le .exe compilé démarre (commandes simulées seulement : aucune lecture du matériel ici).
+name: compilation
+
+on:
+  pull_request:
+    paths: ["gpu_tuner/**", "ventilateurs/**", "installateur/**", "donnees/**", "outils_pc/*.ps1", "pyproject.toml", ".github/workflows/compilation.yml",
+            ".github/workflows/publication.yml", "scripts/outils_inclus.py", "scripts/compiler_ventilateurs.py",
+            "scripts/essai_installateur.ps1"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false  # les paquets installés ensuite n'ont pas à connaître l'accès au dépôt
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      # Versions et empreintes figées : un paquet piraté ou cassé le jour de la publication n'entre pas dans
+      # l'installateur (qui tourne en administrateur chez les utilisateurs). Pour les mettre à jour : CLAUDE.md.
+      - name: Dépendances
+        shell: bash
+        run: |
+          pip install --require-hashes --only-binary :all: -r installateur/dependances.txt
+          pip install --no-deps --no-build-isolation -e .
+      - name: Compilation (PyInstaller, mode dossier)
+        run: pyinstaller installateur/gpu-tuner.spec --noconfirm
+      - name: Programme des ventilateurs (Rust, version figée dans rust-toolchain.toml)
+        run: python scripts/compiler_ventilateurs.py dist/gpu-tuner
+      - name: Le .exe compilé démarre (simulation)
+        shell: pwsh
+        run: |
+          $cli = "dist\gpu-tuner\gpu-tuner-cli.exe"
+          & $cli --version; if ($LASTEXITCODE -ne 0) { exit 1 }
+          $dit = & $cli --dossier "$env:RUNNER_TEMP\demo" diagnostic --simulation nvidia | Out-String
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Host $dit
+          # Windows est en anglais ici : sans rien demander, le programme doit l'être aussi (langue de Windows lue,
+          # traductions présentes dans le programme compilé).
+          if ($dit -notmatch "Supported: yes") { Write-Error "le .exe ne suit pas la langue de Windows"; exit 1 }
+          $dit = & $cli --langue fr --dossier "$env:RUNNER_TEMP\demo" diagnostic --simulation nvidia | Out-String
+          if ($dit -notmatch "Prise en charge") { Write-Error "--langue fr ignoré"; exit 1 }
+          $langues = (Get-ChildItem dist -Recurse -Filter "*.json" | Where-Object { $_.Directory.Name -eq "langues" }).Count
+          if ($langues -ne 27) { Write-Error "$langues traductions dans le programme compilé au lieu de 27"; exit 1 }
+          & $cli --dossier "$env:RUNNER_TEMP\demo2" rechercher --simulation nvidia --mode oc-uv --duree rapide
+          if ($LASTEXITCODE -ne 0) { Write-Error "recherche simulée (surveillant compris) en échec"; exit 1 }
+          & $cli tests-pc --help; if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path "dist\gpu-tuner\gpu-tuner.exe")) { Write-Error "interface absente"; exit 1 }
+          if (-not (Test-Path "dist\gpu-tuner\gpu-tuner-surveillant.exe")) { Write-Error "surveillant absent"; exit 1 }
+      - name: Bibliothèques NVIDIA et AMD incluses ?
+        shell: pwsh
+        run: |
+          # Les listes de modules (.toc) de chaque programme ; xref-*.html est réécrit par chaque Analysis.
+          $trouve = Get-ChildItem build -Recurse -Filter "PYZ-*.toc" | Select-String -Pattern "'pynvml'" -Quiet
+          if (-not $trouve) { Write-Error "pynvml absent du .exe : tests-pc ne pourrait pas lire la carte"; exit 1 }
+          # Les trois programmes ouvrent la carte : fenêtre, ligne de commande, surveillant.
+          $amd = @(Get-ChildItem build -Recurse -Filter "PYZ-*.toc" | Where-Object { Select-String -Path $_.FullName -Pattern "'adlx" -Quiet }).Count
+          if ($amd -ne 3) { Write-Error "liaison AMD dans $amd programme(s) au lieu de 3"; exit 1 }
+      - name: La vraie bibliothèque AMD a tout ce que le logiciel emploie (sans carte, lecture seule)
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/essai_liaison_amd.py
+      # Même étape que la publication (elle n'avait jamais tourné avant la 1re publication du 21/12/2026, en
+      # échec) : memtest_vulkan pris chez l'éditeur, programme vérifié par son empreinte, mis dans l'installateur.
+      - name: Outils inclus
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/outils_inclus.py dist/gpu-tuner/outils
+      - name: Inno Setup présent ?
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Installateur (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DVersion=0.0.0" installateur/gpu-tuner.iss | Tee-Object -Variable journal
+          if ($LASTEXITCODE -ne 0) {
+            $journal | Select-Object -Last 5 | ForEach-Object { "::error title=Inno Setup::$_" }
+            exit 1 }
+          # « not recognized » : un message qu'Inno Setup a retiré depuis que cette traduction a été écrite, sans effet.
+          $journal | Select-String -Pattern "^\s*Warning" | Where-Object { $_.Line -notmatch "not recognized" } |
+            Select-Object -First 10 |
+            ForEach-Object { "::warning title=Inno Setup::$($_.Line)" }
+      # Le même installateur, sauf qu'il ne va pas chercher les outils de test : posé, ouvert, mis à jour et retiré.
+      - name: Installateur essayé pour de vrai
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=0.0.0" "/DSansOutils" "/O$env:RUNNER_TEMP\essai" installateur/gpu-tuner.iss | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & scripts/essai_installateur.ps1 "$env:RUNNER_TEMP\essai\Gpu-auto-tweak-setup-0.0.0.exe"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: gpu-tuner-setup-essai
+          path: sortie/*.exe
+          retention-days: 7

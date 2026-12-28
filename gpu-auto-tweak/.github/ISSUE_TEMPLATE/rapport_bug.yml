@@ -1,0 +1,67 @@
+name: Bug report · Rapport de bug
+description: A problem with Gpu-auto-tweak · Un problème avec Gpu-auto-tweak
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **English** — Thank you! Write in English or French if you can (any language is fine).
+        Only attach the **anonymized report** (`gpu-tuner-cli rapport --anonyme`).
+        If an “unexpected error” message was shown, also attach the `erreurs.txt` file it mentions, after removing your
+        Windows user name if it appears there.
+        If your PC crashed, say so: the original settings are restored when it restarts.
+
+        **Français** — Merci ! Joignez uniquement le **rapport anonymisé** (`gpu-tuner-cli rapport --anonyme`).
+        Si un message « erreur imprévue » s'est affiché, joignez aussi le fichier `erreurs.txt` qu'il indique, après avoir
+        retiré votre nom d'utilisateur Windows s'il y apparaît.
+        Si votre PC a planté, indiquez-le : les réglages d'origine sont rétablis au redémarrage.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Gpu-auto-tweak · Version de Gpu-auto-tweak
+      description: Shown at the top of the window · Écrite en haut de la fenêtre
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: carte
+    attributes:
+      label: Graphics card and driver version · Carte graphique et version du pilote
+      placeholder: "GeForce RTX 4070, 591.44"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options: ["Windows 11", "Windows 10"]
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode used · Mode utilisé
+      options:
+        - "1 · Overclocking"
+        - "2 · Overclocking + undervolting"
+        - "3 · Undervolting"
+        - "None (installation, display…) · Aucun (installation, affichage…)"
+  - type: textarea
+    id: probleme
+    attributes:
+      label: What happened? · Que s'est-il passé ?
+      description: What you did, what you expected, what you got · Ce que vous avez fait, attendu et obtenu
+    validations:
+      required: true
+  - type: textarea
+    id: rapport
+    attributes:
+      label: Anonymized report · Rapport anonymisé
+      description: Attached file or extract · Fichier joint ou extrait
+  - type: checkboxes
+    id: confidentialite
+    attributes:
+      label: Privacy · Confidentialité
+      options:
+        - label: I checked that nothing personal appears in what I share · J'ai vérifié que rien de personnel n'apparaît dans ce que je partage
+          required: true

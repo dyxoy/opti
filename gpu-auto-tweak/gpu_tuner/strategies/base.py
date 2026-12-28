@@ -1,0 +1,153 @@
+"""Outils communs aux stratégies : recherche à gros pas puis dichotomie à pas fins."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from ..langue import a_traduire
+from ..modeles import Reglage
+
+if TYPE_CHECKING:
+    from ..moteur import ResultatEssai, Session
+
+ETAPE_MEMOIRE = a_traduire("Recherche du meilleur réglage de la mémoire vidéo…")
+
+
+class Strategie:
+    def __init__(self, session: Session) -> None:
+        self.s = session
+        assert session.origine is not None and session.bornes is not None and session.reference is not None
+        self.o: Reglage = session.origine
+        self.pl = session.bornes.plages
+        self.ref = session.reference
+        # Réglage de départ des essais. Mode 1 : limite de puissance au maximum permis par les bornes (maximum
+        # du fabricant par défaut) ; modes 2 et 3 : limite d'origine (les bornes l'imposent).
+        self.base: Reglage = self.o
+        for cle in ("limite_puissance_w", "limite_puissance_pct"):
+            if cle in self.pl and self.pl[cle].max > self.o[cle]:
+                self.base = self.base.avec(**{cle: self.pl[cle].max})
+        self.explication = ""  # pourquoi aucun réglage n'a été trouvé, en clair
+
+    # ------------------------------------------------------------------ à spécialiser
+    def rechercher(self) -> Reglage | None:
+        raise NotImplementedError
+
+    def marges(self, r: Reglage) -> Reglage | None:
+        raise NotImplementedError
+
+    def reculer(self, r: Reglage, memoire: bool = False, dernier: bool = False) -> Reglage | None:
+        """Un pas vers l'origine, cœur et mémoire ensemble : on ne sait pas lequel des deux a fait échouer la validation.
+        ``memoire`` : son test a vu des erreurs, elle recule d'un gros pas. ``dernier`` : plus d'autre essai après celui-ci,
+        elle revient à l'origine (ne pas perdre toute la recherche à cause d'elle)."""
+        raise NotImplementedError
+
+    def score_memoire_seule(self, seule: Reglage) -> float:
+        """Score de départ de la mémoire : cœur d'origine, avec la limite de puissance du mode."""
+        return self.ref.score if seule == self.o else self.s.essai(seule, "vram").score or self.ref.score
+
+    def verifier_final(self, r: Reglage, mesure: ResultatEssai) -> Reglage | None:
+        """Le réglage final (marges prises, `mesure` stable) atteint-il le but du mode ? Lui-même si oui, un réglage corrigé à
+        mesurer à son tour sinon, None s'il n'y en a pas. Les marges peuvent faire monter la consommation (avec un
+        plafond, moins de décalage = plus de tension pour la même fréquence)."""
+        return r
+
+    def reculer_puissance(self, r: Reglage) -> Reglage | None:
+        """Limite de puissance rapprochée de moitié de l'origine (au moins d'une unité). None : déjà à l'origine."""
+        for cle in ("limite_puissance_w", "limite_puissance_pct"):
+            if cle in self.pl and r[cle] > self.o[cle]:
+                ecart = r[cle] - self.o[cle]
+                return r.avec(**{cle: self.o[cle] + ecart // 2})
+        return None
+
+    # ------------------------------------------------------------------ recherche 1D
+    def puissance_max_mode2(self) -> float | None:
+        """Mode 2 « même chaleur » : consommation maximale permise en charge de score (None : non mesurable)."""
+        if not self.ref.puissance_w:
+            return None
+        from .. import config
+        return self.ref.puissance_w * (1 + config.TOLERANCE_PUISSANCE_MODE2)
+
+    def meme_chaleur(self, puissance_w: float | None) -> bool:
+        cap = self.puissance_max_mode2()
+        return cap is None or (puissance_w is not None and puissance_w <= cap)
+
+    def stable(self, r: Reglage, phase: str = "gros", **kw: object) -> bool:
+        return self.s.essai(r, phase, **kw).stable  # type: ignore[arg-type]
+
+    def chercher_max(self, construire: Callable[[int], Reglage], debut: int, pas_gros: int, pas_fin: int,
+                     borne: int, debut_stable: bool = True,
+                     test: Callable[[int, str], bool] | None = None, depart: int | None = None) -> int | None:
+        """Plus grande valeur stable de la grille debut + k·pas_fin dans [debut, borne].
+
+        Montée par pas_gros jusqu'au premier échec, puis dichotomie à pas_fin.
+        Renvoie None si `debut` lui-même n'est pas stable.
+        `depart` : valeur stable chez d'autres joueurs (même carte), essayée en premier ; la limite est ensuite
+        cherchée autour d'elle, à petits pas qui doublent. Rien n'est cru sans essai.
+        """
+        if test is None:
+            def test(v: int, phase: str) -> bool:
+                return self.stable(construire(v), phase)
+        borne = debut + ((borne - debut) // pas_fin) * pas_fin
+        if borne < debut:
+            return debut if debut_stable or test(debut, "gros") else None
+        if not debut_stable and not test(debut, "gros"):
+            return None
+        bas, haut, pas = debut, None, pas_gros
+        if depart is not None:
+            depart = debut + (min(depart, borne) - debut) // pas_fin * pas_fin
+        if depart is not None and depart > debut:
+            pas = min(2 * pas_fin, pas_gros)
+            if test(depart, "gros"):
+                bas = depart
+            else:
+                haut = depart
+                while (v := haut - pas) > debut and not test(v, "gros"):
+                    haut, pas = v, min(2 * pas, pas_gros)
+                bas = max(v, debut)
+        while haut is None and bas < borne:
+            v = min(bas + pas, borne)
+            if test(v, "gros"):
+                bas, pas = v, min(2 * pas, pas_gros)
+            else:
+                haut = v
+        if haut is None:
+            return bas
+        while haut - bas > pas_fin:
+            milieu = bas + max(1, (haut - bas) // (2 * pas_fin)) * pas_fin
+            milieu = self.conseil(construire, bas, haut, pas_fin, milieu)
+            if test(milieu, "fin"):
+                bas = milieu
+            else:
+                haut = milieu
+        return bas
+
+    def chercher_min(self, construire: Callable[[int], Reglage], debut: int, pas_gros: int, pas_fin: int,
+                     borne: int, debut_stable: bool = True) -> int | None:
+        """Plus petite valeur stable dans [borne, debut] (ex. tension la plus basse)."""
+        r = self.chercher_max(lambda x: construire(-x), -debut, pas_gros, pas_fin, -borne, debut_stable)
+        return None if r is None else -r
+
+    # ------------------------------------------------------------------ couche IA facultative
+    def conseil(self, construire: Callable[[int], Reglage], bas: int, haut: int, pas: int, defaut: int) -> int:
+        """Point de dichotomie proposé par l'IA s'il est valable, sinon le milieu (déterministe)."""
+        conseiller = self.s.conseiller
+        if conseiller is None:
+            return defaut
+        try:
+            v = conseiller.proposer_valeur(bas=bas, haut=haut, pas=pas,
+                                           historique=[e.en_dict() for e in self.s.historique[-20:]])
+        except Exception:  # noqa: BLE001 - l'IA ne doit jamais bloquer le moteur
+            return defaut
+        if type(v) is not int or not (bas < v < haut) or (v - bas) % pas:
+            return defaut
+        try:
+            assert self.s.garde is not None
+            self.s.garde.valider(construire(v))
+        except Exception:  # noqa: BLE001
+            return defaut
+        return v
+
+
+def arrondir_bas(v: float, pas: int) -> int:
+    return int(v // pas) * pas
