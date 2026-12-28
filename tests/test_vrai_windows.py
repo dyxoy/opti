@@ -15,16 +15,17 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32" or os.environ.get("GITHU
 if sys.platform == "win32":
     import winreg
 
-    from optimiseur.windows import commandes, registre, services
+    from optimiseur.windows import bilan, commandes, fichiers, registre, services
     from optimiseur.windows.reel import WindowsReel
 
-from optimiseur import interdits  # noqa: E402
+from optimiseur import demarrage, interdits, nettoyage, onedrive  # noqa: E402
 from optimiseur.actions import ReglerService, Ruche, Valeur, nombre, texte  # noqa: E402
 from optimiseur.catalogue import OPTIONS, par_id  # noqa: E402
 from optimiseur.journal import Journal  # noqa: E402
 from optimiseur.moteur import Issue, Moteur, Statut  # noqa: E402
 from optimiseur.secours import tenir_a_jour  # noqa: E402
 from optimiseur.windows.base import Constat, ErreurWindows  # noqa: E402
+from optimiseur.windows.disque import Dossier, Genre  # noqa: E402
 
 ESSAI = r"Software\opti-essai\a\b"
 MOI = Ruche.UTILISATEUR
@@ -101,10 +102,10 @@ def test_services(w):
     print(presents)
     assert presents, "aucun des services du catalogue sur cette machine"
     nom, avant = next(iter(presents.items()))
-    for demarrage, differe in ((2, True), (2, False), (4, False), (3, False)):
-        w.regler_service(nom, demarrage, differe)
+    for mode, differe in ((2, True), (2, False), (4, False), (3, False)):
+        w.regler_service(nom, mode, differe)
         lu = w.lire_service(nom)
-        assert (lu.demarrage, lu.differe) == (demarrage, differe)
+        assert (lu.demarrage, lu.differe) == (mode, differe)
     w.regler_service(nom, avant.demarrage, avant.differe)
     assert (w.lire_service(nom).demarrage, w.lire_service(nom).differe) == (avant.demarrage, avant.differe)
 
@@ -121,6 +122,122 @@ def test_applications_lues(w):
     print(sorted(w._applications)[:200])
     with pytest.raises(ErreurWindows):
         commandes.arguments("retirer", "x'; calc; '")
+
+
+def test_application_retiree_puis_remise(w, tmp_path):
+    """Le Hub de commentaires est sur ces machines : une vraie application, retirée puis remise sans Internet."""
+    o = next(o for o in OPTIONS if o.nom == "Hub de commentaires")
+    avant = w.lire_application(o.actions[0].nom)
+    if avant is None:
+        pytest.skip("application absente de cette machine")
+    m = Moteur(w, Journal(tmp_path / "j"))
+    r = m.appliquer(o)
+    assert r.ok, r
+    w.relire()
+    assert w.lire_application(o.actions[0].nom) is None and m.statut(o) is Statut.APPLIQUEE
+    r = m.annuler(o.id)
+    print(avant, r)
+    assert avant.origine is False or r.ok
+
+
+def test_bilan():
+    b = bilan.lire()
+    print(b)
+    assert b.windows and b.edition and b.build > 20000 and b.processeur and b.memoire > 1 << 30
+    assert 0 < b.disque_libre < b.disque_total
+
+
+def test_programmes_au_demarrage(w):
+    print([(p.nom, p.editeur, p.actif, p.verrou) for p in demarrage.lister(w)])
+    assert "Microsoft" in w.editeur(r'"C:\Windows\System32\notepad.exe" /x')
+    assert w.editeur(r"\\serveur\x.exe") == "" and w.editeur("n'existe pas") == ""
+
+
+# ---------------------------------------------------------------- disque
+@pytest.fixture
+def temp(tmp_path):
+    """Un dossier d'essai dans le vrai dossier temporaire du compte."""
+    d = fichiers.DisqueReel()
+    racine = d.chemin(Dossier.TEMP_COMPTE)
+    assert racine is not None
+    essai = os.path.join(racine, "opti-essai")
+    os.makedirs(os.path.join(essai, "sous"))
+    yield d, essai
+    import shutil
+
+    shutil.rmtree(essai, ignore_errors=True)
+
+
+def ecrire(*morceaux, vieux=False):
+    chemin = os.path.join(*morceaux)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write("x" * 10)
+    if vieux:
+        os.utime(chemin, (1e9, 1e9))
+    return chemin
+
+
+def test_effacer_par_poignee(temp, tmp_path):
+    d, essai = temp
+    e, limite = os.path.basename(essai), 4e9
+    ecrire(essai, "a.txt")
+    ouvert = ecrire(essai, "ouvert.txt")
+    with open(ouvert, encoding="utf-8"), pytest.raises(ErreurWindows):
+        d.supprimer(Dossier.TEMP_COMPTE, (e, "ouvert.txt"), Genre.FICHIER, limite)
+    with pytest.raises(ErreurWindows, match="modifié"):
+        d.supprimer(Dossier.TEMP_COMPTE, (e, "a.txt"), Genre.FICHIER, 1e9)
+    with pytest.raises(ErreurWindows):  # pas vide
+        d.supprimer(Dossier.TEMP_COMPTE, (e,), Genre.DOSSIER, None)
+    with pytest.raises(ErreurWindows, match="changé"):
+        d.supprimer(Dossier.TEMP_COMPTE, (e, "a.txt"), Genre.DOSSIER, None)
+    d.supprimer(Dossier.TEMP_COMPTE, (e, "a.txt"), Genre.FICHIER, limite)
+    d.supprimer(Dossier.TEMP_COMPTE, (e, "ouvert.txt"), Genre.FICHIER, limite)
+    d.supprimer(Dossier.TEMP_COMPTE, (e, "sous"), Genre.DOSSIER, None)
+    assert os.listdir(essai) == []
+
+
+def test_vrai_lien_piege(temp, tmp_path):
+    """Une jonction vers un dossier précieux, posée avant ou après le calcul : rien n'y est effacé."""
+    import _winapi
+
+    d, essai = temp
+    precieux = tmp_path / "Documents"
+    precieux.mkdir()
+    these = ecrire(precieux, "these.txt", vieux=True)
+    _winapi.CreateJunction(str(precieux), os.path.join(essai, "piege"))
+    e = os.path.basename(essai)
+    genres = {x.nom: x.genre for x in d.lister(essai)}
+    assert genres == {"piege": Genre.LIEN, "sous": Genre.DOSSIER}
+    for relatif, genre in (((e, "piege", "these.txt"), Genre.FICHIER), ((e, "piege"), Genre.DOSSIER)):
+        with pytest.raises(ErreurWindows, match="hors du dossier"):
+            d.supprimer(Dossier.TEMP_COMPTE, relatif, genre, None)
+    b = nettoyage.examiner(d, nettoyage.ELEMENTS[0])
+    assert not [x for x in b.trouves if "piege" in x.relatif]
+    assert os.path.exists(these) and os.path.exists(os.path.join(essai, "piege"))
+    os.rmdir(os.path.join(essai, "piege"))
+
+
+def test_nettoyage_garde_le_recent(temp):
+    d, essai = temp
+    ecrire(essai, "vieux.txt", vieux=True)  # créé à l'instant : Windows garde la vraie date de création
+    b = nettoyage.examiner(d, nettoyage.ELEMENTS[0])
+    print(b.nombre, b.taille, b.illisibles)
+    assert not [x for x in b.trouves if "opti-essai" in x.relatif]
+
+
+def test_corbeille_et_shaders(temp):
+    d, _ = temp
+    print(d.corbeille(), {x.value: d.chemin(x) for x in Dossier})
+    nettoyage.nettoyer(d, nettoyage.examiner(d, nettoyage.ELEMENTS[1]))
+    assert d.corbeille() == (0, 0)
+
+
+def test_onedrive_reel(temp):
+    d, _ = temp
+    x = onedrive.examiner(d)
+    print(x, d.dossiers_personnels(), d.comptes_onedrive(), d.onedrive_des_autres())
+    assert set(d.dossiers_personnels()) >= {"Bureau", "Documents", "Téléchargements"}
+    assert "illisible" not in x.blocages
 
 
 def etat_complet(w):

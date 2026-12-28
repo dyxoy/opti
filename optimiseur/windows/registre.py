@@ -28,6 +28,7 @@ def _fonctions() -> Any:
             ("RegQueryInfoKeyW", (t.HKEY, t.LPWSTR, t.LPDWORD, t.LPDWORD, t.LPDWORD, t.LPDWORD, t.LPDWORD, t.LPDWORD,
                                   t.LPDWORD, t.LPDWORD, t.LPDWORD, t.LPVOID)),
             ("RegEnumKeyExW", (t.HKEY, t.DWORD, t.LPWSTR, t.LPDWORD, t.LPDWORD, t.LPWSTR, t.LPDWORD, t.LPVOID)),
+            ("RegEnumValueW", (t.HKEY, t.DWORD, t.LPWSTR, t.LPDWORD, t.LPDWORD, t.LPDWORD, t.LPVOID, t.LPDWORD)),
             ("RegCloseKey", (t.HKEY,))):
         f = getattr(a, nom)
         f.restype, f.argtypes = ctypes.c_long, arguments
@@ -115,6 +116,19 @@ def effacer_cle_vide(ruche: Ruche, cle: str) -> bool:
         a = k.a
     _exiger(a.RegDeleteKeyExW(RACINES[ruche], cle, VUE_64, 0), cle)
     return True
+
+
+def valeurs(ruche: Ruche, cle: str) -> list[str]:
+    noms: list[str] = []
+    with _Cle(ruche, cle, LIRE) as k:
+        while k is not None:
+            tampon, taille = ctypes.create_unicode_buffer(16384), t.DWORD(16384)
+            code = k.a.RegEnumValueW(k.h, len(noms), tampon, ctypes.byref(taille), None, None, None, None)
+            if code == PLUS_RIEN:
+                break
+            _exiger(code, cle)
+            noms.append(tampon.value)
+    return noms
 
 
 def sous_cles(ruche: Ruche, cle: str) -> list[str]:

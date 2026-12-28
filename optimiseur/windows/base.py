@@ -49,6 +49,18 @@ class Windows(ABC):
         """La clé et ses parents qui n'existent pas encore, du plus haut au plus profond."""
 
     @abstractmethod
+    def lister_valeurs(self, ruche: Ruche, cle: str) -> list[str]:
+        """Noms des valeurs d'une clé ; vide si elle n'existe pas."""
+
+    @abstractmethod
+    def raccourcis_demarrage(self, ruche: Ruche) -> list[str]:
+        """Noms des fichiers du dossier « Démarrage » du compte, ou de tout le PC."""
+
+    @abstractmethod
+    def editeur(self, commande: str) -> str:
+        """L'éditeur annoncé par le programme de cette ligne de commande ; vide si inconnu. Pas une signature."""
+
+    @abstractmethod
     def lire_service(self, nom: str) -> Service | None: ...
 
     @abstractmethod

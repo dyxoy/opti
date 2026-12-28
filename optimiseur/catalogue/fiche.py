@@ -18,6 +18,7 @@ class Categorie(StrEnum):
     JEUX = "jeux"
     SERVICES = "services"
     APPLICATIONS = "applications"
+    DEMARRAGE = "demarrage"  # programmes lancés avec Windows, lus sur le PC (`demarrage.py`)
 
 
 class Preuve(StrEnum):

@@ -25,6 +25,8 @@ class FauxWindows(Windows):
         self.plans, self.plan = {EQUILIBRE, PERFORMANCES}, EQUILIBRE
         self.constats: dict[Constat, bool | None] = {c: True for c in Constat}
         self.souris_relue = 0
+        self.raccourcis: dict[Ruche, list[str]] = {}
+        self.editeurs: dict[str, str] = {}
         self.sur_ecriture: Callable[[str, tuple[Any, ...]], None] | None = None
         for r in Ruche:
             self.registre[(r.value, "")] = ("", {})
@@ -56,6 +58,15 @@ class FauxWindows(Windows):
         morceaux = cle.split("\\")
         parents = ["\\".join(morceaux[:i + 1]) for i in range(len(morceaux))]
         return [p for p in parents if (ruche.value, p.lower()) not in self.registre]
+
+    def lister_valeurs(self, ruche: Ruche, cle: str) -> list[str]:
+        return [nom for nom, _ in self.registre.get((ruche.value, cle.lower()), ("", {}))[1].values()]
+
+    def raccourcis_demarrage(self, ruche: Ruche) -> list[str]:
+        return list(self.raccourcis.get(ruche, []))
+
+    def editeur(self, commande: str) -> str:
+        return self.editeurs.get(commande, "")
 
     def lire_service(self, nom: str) -> Service | None:
         return self.services.get(nom.lower())

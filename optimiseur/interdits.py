@@ -26,6 +26,10 @@ SERVICE = "service absent de la liste permise"
 APPLICATION = "application dont Windows ou les jeux ont besoin"
 INCONNUE = "action inconnue"
 
+# Programmes au démarrage jamais coupés, reconnus à leur nom : antivirus et anti-triche.
+VERROUILLES = (r".*(securityhealth|defender|vanguard|vgtray|faceit|easyanticheat|battleye|avast|avg|bitdefender|"
+               r"kaspersky|norton|mcafee|eset|egui|malwarebytes|mbam|sophos|trend ?micro|f-?secure|avira|gdata).*")
+
 # (ruche, clé et tout ce qu'elle contient, nom de la valeur ou None pour toutes). Expressions, sans la casse.
 _T = r"(\\.*)?"
 _CLES: tuple[tuple[str, str, str | None, str], ...] = (
@@ -55,6 +59,7 @@ _CLES: tuple[tuple[str, str, str | None, str], ...] = (
     ("HKLM", r"software\\policies\\microsoft\\windows nt\\dnsclient" + _T, None, RESEAU),
     ("HKLM", r"software\\microsoft\\windows nt\\currentversion\\(winlogon|image file execution options|windows|"
              r"silentprocessexit|schedule|multimedia)" + _T, None, SYSTEME),
+    ("*", r"software\\microsoft\\windows\\currentversion\\explorer\\startupapproved" + _T, VERROUILLES, ANTI_TRICHE),
     ("*", r"software\\(policies\\)?microsoft\\edgeupdate" + _T, None, EDGE),
     ("*", r"software\\policies\\microsoft\\windows\\appinstaller" + _T, None, EDGE),
     ("*", r"software\\policies\\microsoft\\windowsstore" + _T, None, EDGE),

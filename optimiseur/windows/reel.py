@@ -9,7 +9,7 @@ import uuid
 from ctypes import wintypes as t
 
 from ..actions import Demarrage, Ruche, Valeur, lire_texte
-from . import commandes, registre, services
+from . import commandes, fichiers, registre, services
 from .base import Application, Constat, ErreurWindows, Service, Windows
 
 IMPRIMANTES = r"SYSTEM\CurrentControlSet\Control\Print\Printers"
@@ -20,7 +20,7 @@ SPI_SETMOUSE = 0x0004
 
 class WindowsReel(Windows):
     def __init__(self) -> None:
-        self.utilisateur = _sid()
+        self.utilisateur = sid()
         self._applications: dict[str, Application] | None = None
 
     # ---------------------------------------------------------------- lectures
@@ -29,6 +29,15 @@ class WindowsReel(Windows):
 
     def cles_absentes(self, ruche: Ruche, cle: str) -> list[str]:
         return registre.absentes(ruche, cle)
+
+    def lister_valeurs(self, ruche: Ruche, cle: str) -> list[str]:
+        return registre.valeurs(ruche, cle)
+
+    def raccourcis_demarrage(self, ruche: Ruche) -> list[str]:
+        return fichiers.raccourcis_demarrage(du_pc=ruche is Ruche.PC)
+
+    def editeur(self, commande: str) -> str:
+        return fichiers.editeur(commande)
 
     def lire_service(self, nom: str) -> Service | None:
         return services.lire(nom)
@@ -123,7 +132,7 @@ class WindowsReel(Windows):
         ctypes.WinDLL("user32").SystemParametersInfoW(SPI_SETMOUSE, 0, (ctypes.c_int * 3)(*nombres), 0)  # type: ignore[attr-defined]
 
 
-def _sid() -> str:
+def sid() -> str:
     """L'identifiant du compte Windows dont ce programme utilise les réglages."""
     k, a = ctypes.WinDLL("kernel32"), ctypes.WinDLL("advapi32")  # type: ignore[attr-defined]
     k.GetCurrentProcess.restype = t.HANDLE

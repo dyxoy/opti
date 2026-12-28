@@ -42,14 +42,16 @@ jobs:
       - name: Copie intacte
         run: python scripts/synchroniser_gpu.py verifier
       - name: Dépendances
-        run: pip install "pytest>=8" "ruff>=0.5"
+        run: pip install "pytest>=8" "pytest-xdist>=3" "ruff>=0.5"
       - name: Optimiseur, style et écritures aux endroits prévus
         shell: bash
         run: |
           ruff check .
           python scripts/verifier_ecritures.py
+      - name: Vrai Windows, seul (les autres machines sautent ces tests)
+        run: python -m pytest -q -rPs tests/test_vrai_windows.py
       - name: Tests d'opti
-        run: python -m pytest -q -rP --durations=8 tests
+        run: python -m pytest -q -n auto tests --ignore=tests/test_vrai_windows.py
 
   tests:
     strategy:
