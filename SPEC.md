@@ -422,7 +422,7 @@ Une étape est finie quand sa vérification **réussit**. Sinon, on ne passe pas
 - Étape 0 : la copie et ses tests passent ; l'arrivée d'une vraie version se verra à la prochaine.
 - Étape 1 : faite, tests verts sous Linux et Windows.
 - Étapes 2 à 7 : faites. En plus de la vérification demandée, sur les machines Windows de GitHub (Windows Server 2025) : 44 options appliquées pour de vrai puis remises exactement comme avant, une application retirée puis remise, un vrai lien piégé vers « Documents » refusé.
-- Étape 8 : la fenêtre et l'onglet carte graphique marchent sur un PC imaginaire, sans texte coupé en français ni avec des textes 60 % plus longs ; fermer pendant une recherche remet l'origine. **Il manque** les traductions dans les 27 autres langues, « Mesurer », « Options » et E06.
+- Étape 8 : la fenêtre et l'onglet carte graphique marchent sur un PC imaginaire, sans texte coupé en français ni avec des textes 60 % plus longs ; fermer pendant une recherche remet l'origine. Sur les machines Windows de GitHub, le profil « Allégé » (26 options) a été appliqué puis annulé par la fenêtre, retour exact. **Il manque** les traductions dans les 27 autres langues, « Mesurer », « Options » et E06.
 - Aucune option n'est encore « prouvée » : le logiciel s'ouvre donc en démonstration, et une version publique n'en montrerait aucune.
 
 ### Partie A — sans Windows
