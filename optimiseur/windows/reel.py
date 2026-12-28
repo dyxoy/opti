@@ -21,7 +21,7 @@ SPI_SETMOUSE = 0x0004
 class WindowsReel(Windows):
     def __init__(self) -> None:
         self.utilisateur = sid()
-        self._applications: dict[str, Application] | None = None
+        self._applications: dict[str, Application] | ErreurWindows | None = None
 
     # ---------------------------------------------------------------- lectures
     def lire_valeur(self, ruche: Ruche, cle: str, nom: str) -> Valeur | None:
@@ -43,11 +43,13 @@ class WindowsReel(Windows):
         return services.lire(nom)
 
     def lire_application(self, nom: str) -> Application | None:
-        if self._applications is None:  # une seule lecture pour toute la liste : PowerShell est lent
-            origines = {str(x).lower() for x in json.loads(commandes.powershell("origines") or "[]")}
-            self._applications = {
-                str(a["nom"]).lower(): Application(str(a["version"]), str(a["nom"]).lower() in origines)
-                for a in json.loads(commandes.powershell("applications") or "[]")}
+        if self._applications is None:  # une seule lecture pour toute la liste, même ratée : PowerShell est lent
+            try:
+                self._applications = _applications()
+            except (ErreurWindows, ValueError, KeyError, TypeError) as e:
+                self._applications = ErreurWindows(f"applications illisibles : {e}")
+        if isinstance(self._applications, ErreurWindows):
+            raise self._applications
         return self._applications.get(nom.lower())
 
     def relire(self) -> None:
@@ -130,6 +132,15 @@ class WindowsReel(Windows):
                    for n in ("MouseThreshold1", "MouseThreshold2", "MouseSpeed")]
         nombres = [int(x) if x.isdigit() else 0 for x in (lire_texte(v) if v else "" for v in valeurs)]
         ctypes.WinDLL("user32").SystemParametersInfoW(SPI_SETMOUSE, 0, (ctypes.c_int * 3)(*nombres), 0)  # type: ignore[attr-defined]
+
+
+def _applications() -> dict[str, Application]:
+    presentes = json.loads(commandes.powershell("applications") or "[]")
+    try:
+        origines = {str(x).lower() for x in json.loads(commandes.powershell("origines") or "[]")}
+    except (ErreurWindows, ValueError):  # refusé sans les droits administrateur : rien n'est promis pour le retour
+        origines = set()
+    return {str(a["nom"]).lower(): Application(str(a["version"]), str(a["nom"]).lower() in origines) for a in presentes}
 
 
 def sid(processus: int | None = None) -> str:

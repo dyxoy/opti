@@ -8,6 +8,7 @@ Seules les vraies versions (vX.Y.Z) sont suivies, jamais les démos (vX.Y.Z-demo
 
     python scripts/synchroniser_gpu.py chercher    une version plus récente est-elle publiée ? (lecture seule)
     python scripts/synchroniser_gpu.py copier vX.Y.Z <commit>    remplace la copie, sans faire de commit
+    python scripts/synchroniser_gpu.py suivante vX.Y.Z <fiche de cette version>    numéro d'opti à publier, ou rien
     python scripts/synchroniser_gpu.py verifier    la copie est-elle intacte ? (sans Internet)
 
 Lancé par `.github/workflows/synchronisation.yml`. Code de sortie 0 si tout va bien, 1 sinon.
@@ -123,6 +124,15 @@ def verifier(racine: Path = RACINE) -> dict[str, str]:
     return fiche
 
 
+def suivante(derniere: str, publiee: dict[str, str], ici: dict[str, str] | None) -> str | None:
+    """La version d'opti à publier, si la dernière (``derniere``, fiche ``publiee``) n'a pas la copie d'ici. Comparé à ce
+    qui est vraiment publié : une publication ratée est donc retentée à l'heure suivante."""
+    if ici is None or numero(ici["version"]) <= numero(publiee["version"]):
+        return None
+    a, b, c = numero(derniere)
+    return f"v{a}.{b}.{c + 1}"
+
+
 def sortie(**valeurs: str) -> None:
     """Résultats pour l'étape suivante de GitHub Actions, et à l'écran."""
     lignes = "".join(f"{cle}={valeur}\n" for cle, valeur in valeurs.items())
@@ -141,6 +151,8 @@ def main(arguments: list[str]) -> int:
                 sortie(nouvelle=str(a_copier(lire_fiche(), version, commit)).lower(), version=version, commit=commit)
             case ["copier", version, commit]:
                 print(f"copie de {version}" if copier(version, commit) else f"{version} : déjà à jour")
+            case ["suivante", derniere, fichier]:
+                print(suivante(derniere, json.loads(Path(fichier).read_text(encoding="utf-8")), lire_fiche()) or "")
             case ["verifier"]:
                 print(f"OK : {DOSSIER}/ est la copie exacte de {verifier()['version']}")
             case _:

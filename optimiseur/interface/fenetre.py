@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QProgressBar,
+    QPushButton,
     QScrollArea,
     QStackedWidget,
     QVBoxLayout,
@@ -34,10 +35,11 @@ from ..journal import Changement
 from ..langue import taille, tr, trn
 from ..moteur import Issue, Resultat, Statut
 from ..pc import PC
+from ..windows.base import ErreurWindows
 from ..windows.bilan import Bilan
 from . import textes
 from .onglet_gpu import OngletGpu
-from .outils import STYLE, Travail, bouton, cadre, label, page, vider
+from .outils import STYLE, Liens, Travail, bouton, cadre, label, page, vider
 
 ACCUEIL, NETTOYAGE, CARTE, HISTORIQUE, RESUME = "accueil", "nettoyage", "carte", "historique", "resume"
 ESSAIS = "essais"  # faux PC seulement
@@ -109,11 +111,17 @@ class Fenetre(QMainWindow):
         self.nettoyages: dict[str, nettoyage.Bilan] = {}
         self.travail: Travail | None = None
         self.a_fermer = False
+        self.suspens_montres = False
+        self.liens = Liens()
         self.setWindowTitle("opti")
         self.setStyleSheet(theme(charger_polices()) + STYLE)
         self.resize(*taille_initiale())
         self._construire()
         self.relire()
+
+    @property
+    def modifiable(self) -> bool:
+        return self.pc.lecture_seule is None
 
     # ---------------------------------------------------------------- construction
     def _construire(self) -> None:
@@ -225,7 +233,7 @@ class Fenetre(QMainWindow):
         if c is Categorie.APPLICATIONS:
             v.addWidget(label(tr("Une application retirée peut se réinstaller depuis le Store. Ce qu'elle contenait est "
                                  "perdu. Windows peut aussi la remettre après une grande mise à jour."), "alerte"))
-        for o in self.pc.options(None):
+        for o in self.pc.options():
             if o.categorie is c:
                 self.lignes[o.id] = LigneOption(o, self._compter)
                 v.addWidget(self.lignes[o.id])
@@ -236,7 +244,8 @@ class Fenetre(QMainWindow):
         return zone
 
     # ---------------------------------------------------------------- lire le PC
-    def travailler(self, action: Callable[[], Any], suite: Callable[[Any], None]) -> bool:
+    def travailler(self, action: Callable[[], Any], suite: Callable[[Any], None],
+                   echec: Callable[[], None] | None = None) -> bool:
         """Lance ``action`` hors de la fenêtre, puis ``suite`` avec son résultat. Jamais pendant une recherche sur la
         carte graphique : ses mesures seraient faussées."""
         if self.travail is not None:
@@ -255,8 +264,11 @@ class Fenetre(QMainWindow):
             self.progres.hide()
             self._activer(True)
             if self.a_fermer:
+                self.a_fermer = False
                 self.close()
             elif erreur is not None:
+                if echec is not None:
+                    echec()
                 self.informer(tr("Windows n'a pas répondu comme prévu"), str(erreur))
             else:
                 suite(resultat)
@@ -266,35 +278,60 @@ class Fenetre(QMainWindow):
         return True
 
     def _activer(self, oui: bool) -> None:
+        """La carte graphique attend aussi : une recherche mesurée pendant que Windows change serait faussée."""
         for i in range(self.pile.count()):
-            w = self.pile.widget(i)
-            if w is not self.gpu:
-                w.setEnabled(oui)
+            self.pile.widget(i).setEnabled(oui)
         self.barre.setEnabled(oui)
+        if oui:
+            self._ouvrir_carte()
+
+    def _ouvrir_carte(self) -> None:
+        if self.travail is None and self.pile.currentWidget() is self.gpu:
+            self.gpu.ouvrir()
 
     def relire(self, suite: Callable[[], None] | None = None) -> None:
         def lire() -> tuple[Any, ...]:
             relire = getattr(self.pc.windows, "relire", None)  # la liste des applications est gardée entre deux lectures
             if relire is not None:
                 relire()
+            try:
+                programmes = demarrage.lister(self.pc.windows)
+            except ErreurWindows:  # le reste du PC est montré quand même
+                programmes = None
+            historique = self.pc.moteur.historique()
             return (self.pc.lire_bilan(), {i: self.pc.moteur.statut(x.option) for i, x in self.lignes.items()},
-                    demarrage.lister(self.pc.windows), self.pc.moteur.actifs())
+                    programmes, self.pc.moteur.actifs(historique), historique.abime)
 
         def montrer(lu: tuple[Any, ...]) -> None:
-            self.bilan, statuts, programmes, actifs = lu
-            modifiable = self.pc.lecture_seule is None
+            self.bilan, statuts, programmes, actifs, abime = lu
             for i, s in statuts.items():
-                self.lignes[i].montrer(s, modifiable)
+                self.lignes[i].montrer(s, self.modifiable)
             self._montrer_bilan()
-            self._montrer_demarrage(programmes)
-            self._montrer_historique(actifs)
+            self._montrer_demarrage(programmes, {x.option for x in actifs})
+            self._montrer_historique(actifs, abime)
             self._montrer_nettoyage()
             self._montrer_essais()
             self._compter()
             if suite is not None:
                 suite()
+            self._proposer_la_reprise(actifs, abime)
 
         self.travailler(lire, montrer)
+
+    def _proposer_la_reprise(self, actifs: list[Changement], abime: bool) -> None:
+        """Une fois, à l'ouverture (SPEC.md §7.2, règle 4)."""
+        if self.suspens_montres or not self.modifiable:
+            return
+        self.suspens_montres = True
+        coupes = [x.option for x in reversed(actifs) if not x.termine]
+        if coupes and self.confirmer(
+                tr("Changement interrompu"),
+                tr("Ces changements ont commencé et ne sont pas arrivés au bout, par exemple après une coupure de "
+                   "courant :\n{liste}\n\nRemettre l'état d'avant opti ?", liste="\n".join(map(self._nom, coupes))),
+                tr("Remettre l'état d'avant")):
+            self.annuler(coupes)
+        elif coupes or abime:
+            self.aller(HISTORIQUE)
 
     def _montrer_bilan(self) -> None:
         vider(self.grille)
@@ -351,8 +388,7 @@ class Fenetre(QMainWindow):
         self.pile.setCurrentIndex(rang)
         self.barre.setVisible(rang not in [self.pages.get(c) for c in (
             CARTE, NETTOYAGE, HISTORIQUE, ESSAIS, Categorie.DEMARRAGE.value)])
-        if rang == self.pages[CARTE]:
-            self.gpu.ouvrir()
+        self._ouvrir_carte()
 
     def aller(self, cle: str) -> None:
         if cle == RESUME:
@@ -405,6 +441,8 @@ class Fenetre(QMainWindow):
         self.aller(RESUME)
 
     def appliquer(self, options: list[Option]) -> None:
+        if not self.modifiable:
+            return
         self.travailler(lambda: [self.pc.moteur.appliquer(o) for o in options],
                         lambda r: self._montrer_resultats(options, r))
 
@@ -444,15 +482,28 @@ class Fenetre(QMainWindow):
             return tr(ligne.option.nom)
         return numero.rsplit(":", 1)[-1].removesuffix(".lnk")
 
-    def _montrer_historique(self, actifs: list[Changement]) -> None:
+    def _montrer_historique(self, actifs: list[Changement], abime: bool = False) -> None:
         v = self.v_historique
         vider(v)
         v.addWidget(label(tr("Historique"), "titre_page"))
+        if abime:
+            f, c = cadre("danger")
+            c.addWidget(label(tr("L'historique est abîmé"), "rouge"))
+            c.addWidget(label(tr("Une partie de son fichier est illisible : un changement manque peut-être ci-dessous. opti "
+                                 "n'applique plus rien tant que ce n'est pas réglé. Annulez d'abord ce qui peut l'être, puis "
+                                 "réparez.")))
+            self.b_reparer = bouton(tr("Réparer l'historique"))
+            self.b_reparer.setEnabled(self.modifiable)
+            self.b_reparer.clicked.connect(self.reparer)
+            c.addWidget(self.b_reparer, 0, Qt.AlignmentFlag.AlignLeft)
+            v.addWidget(f)
         if not actifs:
             v.addWidget(label(tr("Aucun changement à annuler. Tout ce que vous appliquerez apparaîtra ici."), "discret"))
             return
         self.b_tout_annuler = bouton(tr("Tout annuler"), "principal")
+        self.b_tout_annuler.setEnabled(self.modifiable)
         self.b_tout_annuler.clicked.connect(self.tout_annuler)
+        self.b_garder: dict[str, QPushButton] = {}
         v.addWidget(self.b_tout_annuler, 0, Qt.AlignmentFlag.AlignLeft)
         for x in reversed(actifs):
             f, c = cadre()
@@ -460,45 +511,76 @@ class Fenetre(QMainWindow):
             h.addWidget(label(self._nom(x.option), "nom_option"), 1)
             h.addWidget(label(x.date[:16].replace("T", " "), "discret", retour=False))
             b = bouton(tr("Annuler"))
+            b.setEnabled(self.modifiable)
             b.clicked.connect(lambda _=False, n=x.option: self.annuler([n]))
             h.addWidget(b)
             c.addLayout(h)
+            application = any(isinstance(p.action, RetirerApplication) for p in x.pas)
             if not x.termine:
-                c.addWidget(label(tr("Ce changement a été interrompu. « Annuler » remet l'état d'avant."), "alerte"))
-            elif any(isinstance(p.action, RetirerApplication) for p in x.pas):
-                c.addWidget(label(tr("Remet l'application si Windows l'a encore. Sinon, reprenez-la dans le Store."),
-                                  "discret"))
+                c.addWidget(label(tr("Ce changement n'est pas allé au bout : le PC s'est arrêté, ou Windows a refusé. "
+                                     "« Annuler » remet l'état d'avant, « Garder » laisse tout comme maintenant."), "alerte"))
+            elif application:
+                c.addWidget(label(tr("« Annuler » remet l'application si Windows l'a encore. Sinon, reprenez-la dans le "
+                                     "Store, ou choisissez « Garder » pour l'enlever de cette liste."), "discret"))
+            if application or not x.termine:
+                self.b_garder[x.option] = b = bouton(tr("Garder"))
+                b.setEnabled(self.modifiable)
+                b.clicked.connect(lambda _=False, n=x.option: self.garder(n))
+                h.addWidget(b)
             v.addWidget(f)
 
     def tout_annuler(self) -> None:
         if self.confirmer(tr("Tout annuler"), tr("Chaque réglage revient à son état d'avant opti."), tr("Tout annuler")):
             self.annuler([x.option for x in reversed(self.pc.moteur.actifs())])
 
-    def annuler(self, numeros: list[str], forcer: bool = False) -> None:
+    def garder(self, numero: str) -> None:
+        if self.confirmer(self._nom(numero), tr("Rien ne change dans Windows, mais opti ne pourra plus annuler ce "
+                                                "changement."), tr("Garder")):
+            self.travailler(lambda: self.pc.moteur.garder(numero), lambda r: self._dire_puis_relire([r]))
+
+    def reparer(self) -> None:
+        if self.confirmer(tr("Réparer l'historique"), tr("opti repart des lignes encore lisibles. Le fichier abîmé est gardé à "
+                                                         "côté. Un changement illisible ne pourra plus être annulé par "
+                                                         "opti."), tr("Réparer")):
+            self.travailler(self.pc.moteur.journal.reparer, lambda _: self.relire())
+
+    def _dire_puis_relire(self, resultats: list[Resultat]) -> None:
+        rates = [r for r in resultats if not r.ok]
+        if rates:
+            self.informer(tr("Tout n'est pas revenu"), "\n".join(
+                f"{self._nom(r.option)} : {tr(textes.ISSUES[r.issue])}" + (
+                    f" ({r.raison})" if r.raison and r.issue is not Issue.STORE else "") for r in rates))
+        self.relire()
+
+    def annuler(self, numeros: list[str], forcer: bool = False, deja: tuple[Resultat, ...] = ()) -> None:
+        """``deja`` : les échecs d'un premier passage, montrés à la fin avec les autres."""
+        if not self.modifiable:
+            return
+
         def suite(resultats: list[Resultat]) -> None:
             changes = [r.option for r in resultats if r.issue is Issue.CHANGE]
-            rates = [r for r in resultats if not r.ok and r.issue is not Issue.CHANGE]
+            rates = [*deja, *(r for r in resultats if not r.ok and r.issue is not Issue.CHANGE)]
             if changes and self.confirmer(
                     tr("Modifié depuis"), tr("Windows ou vous avez changé ces réglages après opti :\n{liste}\n\nRemettre "
                                              "quand même l'état d'avant opti ?", liste="\n".join(map(self._nom, changes))),
                     tr("Remettre")):
-                self.annuler(changes, forcer=True)
-                return
-            if rates:
-                self.informer(tr("Tout n'est pas revenu"), "\n".join(f"{self._nom(r.option)} : {r.raison}" for r in rates))
-            self.relire()
+                self.annuler(changes, forcer=True, deja=tuple(rates))
+            else:
+                self._dire_puis_relire(rates)
 
         self.travailler(lambda: [self.pc.moteur.annuler(n, forcer) for n in numeros], suite)
 
     # ---------------------------------------------------------------- démarrage
-    def _montrer_demarrage(self, programmes: list[demarrage.Programme]) -> None:
+    def _montrer_demarrage(self, programmes: list[demarrage.Programme] | None, coupes: set[str]) -> None:
         v = self.v_demarrage
         vider(v)
         v.addWidget(label(tr(textes.PAGES[Categorie.DEMARRAGE]), "titre_page"))
         v.addWidget(label(tr("Ces programmes se lancent avec Windows. Les couper ne les désinstalle pas. C'est la même liste "
                              "que dans le Gestionnaire des tâches."), "discret"))
-        coupes = {x.option for x in self.pc.moteur.actifs()}
         self.b_programmes = {}
+        if programmes is None:
+            v.addWidget(label(tr("Windows n'a pas donné cette liste. Rouvrez opti pour réessayer."), "alerte"))
+            return
         for p in programmes:
             f, c = cadre()
             h = QHBoxLayout()
@@ -506,7 +588,7 @@ class Fenetre(QMainWindow):
             h.addWidget(label(tr("Se lance avec Windows") if p.actif else tr("Coupé"), "pas_fait" if p.actif else "fait",
                               retour=False))
             b = bouton(tr("Couper") if p.actif else tr("Annuler"))
-            b.setEnabled(self.pc.lecture_seule is None and not p.verrou and (p.actif or p.option.id in coupes))
+            b.setEnabled(self.modifiable and not p.verrou and (p.actif or p.option.id in coupes))
             if p.actif:
                 b.clicked.connect(lambda _=False, o=p.option: self._couper(o))
             else:
@@ -515,7 +597,10 @@ class Fenetre(QMainWindow):
             self.b_programmes[p.nom] = b
             c.addLayout(h)
             c.addWidget(label(tr("Éditeur annoncé : {nom}", nom=p.editeur or tr("inconnu")), "discret"))
-            if p.verrou:
+            if p.verrou == demarrage.ILLISIBLE:
+                c.addWidget(label(tr("Ce programme est mal inscrit dans Windows : opti ne sait pas ce que c'est, et n'y touche "
+                                     "pas."), "alerte"))
+            elif p.verrou:
                 c.addWidget(label(tr("Protégé : antivirus, anti-triche ou pilote. opti n'y touche pas."), "alerte"))
             v.addWidget(f)
 
@@ -537,7 +622,7 @@ class Fenetre(QMainWindow):
         v.addWidget(label(tr("Nettoyage du disque"), "titre_page"))
         v.addWidget(label(tr("Ce qui est effacé ici ne revient pas. opti calcule d'abord, montre, puis demande. Vos "
                              "dossiers personnels ne sont jamais touchés."), "alerte"))
-        self.b_nettoyer = {}
+        self.b_nettoyer, self.b_recalculer = {}, {}
         for e in nettoyage.ELEMENTS:
             f, c = cadre()
             c.addWidget(label(tr(e.nom), "nom_option"))
@@ -552,8 +637,11 @@ class Fenetre(QMainWindow):
                 h.addWidget(label(trn("{n} élément · {taille}", "{n} éléments · {taille}", b.nombre,
                                       taille=taille(b.taille)), "effet"))
                 action = bouton(tr("Effacer"), "arret")
-                action.setEnabled(b.nombre > 0 and self.pc.lecture_seule is None)
+                action.setEnabled(b.nombre > 0 and self.modifiable)
                 action.clicked.connect(lambda _=False, x=b: self.nettoyer(x))
+                self.b_recalculer[e.id] = encore = bouton(tr("Recalculer"))
+                encore.clicked.connect(lambda _=False, x=e: self.calculer(x))
+                h.addWidget(encore)
             self.b_nettoyer[e.id] = action
             h.addStretch(1)
             h.addWidget(action)
@@ -579,7 +667,10 @@ class Fenetre(QMainWindow):
                        "{n} éléments ({taille}) vont être effacés pour de bon.", b.nombre, taille=taille(b.taille))
         if not self.confirmer(tr(b.element.nom), question, tr("Effacer")):
             return
-        self.nettoyages.pop(b.element.id, None)
+
+        def effacer() -> nettoyage.Fait:
+            self.nettoyages.pop(b.element.id, None)  # réussi ou non, ce calcul ne vaut plus rien
+            return nettoyage.nettoyer(self.pc.disque, b)
 
         def suite(f: nettoyage.Fait) -> None:
             self._montrer_nettoyage()
@@ -590,7 +681,7 @@ class Fenetre(QMainWindow):
                                     f.gardes)
             self.informer(tr(b.element.nom), texte)
 
-        self.travailler(lambda: nettoyage.nettoyer(self.pc.disque, b), suite)
+        self.travailler(effacer, suite, self._montrer_nettoyage)
 
     # ---------------------------------------------------------------- OneDrive
     def _montrer_onedrive(self, x: onedrive.Examen | None) -> None:
@@ -677,7 +768,7 @@ class Fenetre(QMainWindow):
 
     def continuer_essais(self) -> None:
         e = self.pc.essais
-        if e is None or self.pc.lecture_seule is not None:
+        if e is None or not self.modifiable:
             return
         phase = e.suivi.phase
         action = {Phase.APPLIQUES: e.tout_annuler, Phase.ANNULES: e.comparer}.get(phase, e.commencer)
@@ -710,4 +801,5 @@ class Fenetre(QMainWindow):
         elif not self.gpu.fermer(self.close):
             ev.ignore()
         else:
+            self.pc.fermer()
             super().closeEvent(ev)

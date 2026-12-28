@@ -235,7 +235,8 @@ def test_application_remise_ou_a_reprendre_dans_le_store(tmp_path):
     assert m.statut(meteo) is Statut.APPLIQUEE
     assert m.annuler(meteo.id).ok and list(w.applications) == [meteo.actions[0].nom.lower()]
     r = m.annuler(notes.id)
-    assert r.issue is Issue.A_VERIFIER and [x.option for x in m.actifs()] == [notes.id]
+    assert r.issue is Issue.STORE and [x.option for x in m.actifs()] == [notes.id]
+    assert m.annuler(notes.id, forcer=True).issue is Issue.STORE and not m.en_suspens()  # rien d'« interrompu »
     w.applications[notes.actions[0].nom.lower()] = Application("2", False)  # reprise dans le Store
     assert m.annuler(notes.id).ok and not m.actifs()
 
@@ -322,3 +323,40 @@ def test_actions_relues_du_journal(tmp_path):
         assert depuis_dict(en_dict(a)) == a
     assert isinstance(depuis_dict(en_dict(ReglerService("Fax", Demarrage.MANUEL))).demarrage, Demarrage)
     assert isinstance(depuis_dict(en_dict(EcrireValeur(Ruche.PC, "a", "b", nombre(1)))).ruche, Ruche)
+
+
+def test_secours_pret_avant_la_premiere_ecriture(tmp_path):
+    """Le PC s'arrête pendant l'écriture : le .reg contient déjà l'état d'origine."""
+    fichier = tmp_path / "secours.reg"
+    w = FauxWindows()
+    w, m = moteur(tmp_path, w, apres=secours.tenir_a_jour(fichier, w.utilisateur))
+    vus = []
+    w.sur_ecriture = lambda *_: vus.append(fichier.read_bytes().decode("utf-16") if fichier.exists() else "")
+    assert m.appliquer(par_id("P04")).ok
+    assert vus and all("Start_TrackProgs" in x for x in vus)
+
+
+def test_historique_repare(tmp_path):
+    w, m = moteur(tmp_path, FauxWindows())
+    depart = w.instantane()
+    for x in ("P04", "P05"):
+        assert m.appliquer(par_id(x)).ok
+    f = m.journal.fichier
+    abime = f.read_bytes().replace(b'"fin"', b'"fun"', 1) + b"coup"
+    f.write_bytes(abime)
+    assert m.historique().abime
+    avant = m.historique().lignes
+    copie = m.journal.reparer()
+    assert copie.read_bytes() == abime and m.journal.reparer() != copie  # jamais écrasée
+    assert not m.historique().abime and m.historique().lignes == avant
+    assert m.appliquer(par_id("P02")).ok and all(r.ok for r in m.tout_annuler()) and w.instantane() == depart
+
+
+def test_nom_mal_code_dans_le_journal(tmp_path):
+    """Windows accepte des noms de valeurs qui ne sont pas du texte correct."""
+    from optimiseur.catalogue.fiche import Categorie, Option, Preuve
+
+    w, m = moteur(tmp_path, FauxWindows())
+    o = Option("X\ud800", Categorie.DEMARRAGE, "x", "x", "x", Preuve.COMMUNAUTE, "",
+               (EcrireValeur(Ruche.UTILISATEUR, "Software\\x", "a\ud800", nombre(1)),))
+    assert m.appliquer(o).ok and m.annuler(o.id).ok and not m.historique().abime

@@ -54,6 +54,17 @@ def ouvrir_page(page: str) -> None:
         raise ErreurWindows(f"page de Windows ({code})")
 
 
+def ouvrir_lien(adresse: str) -> None:
+    """Page web ou fichier, par l'Explorateur déjà ouvert : le navigateur n'hérite pas des droits administrateur d'opti.
+    À tester dans le faux PC."""
+    if not re.match(r"https?://|[A-Za-z]:\\", adresse) or set(adresse) & set('"\r\n'):
+        raise ErreurWindows(f"adresse refusée : {adresse!r}")
+    try:
+        subprocess.Popen([str(dossier_systeme().parent / "explorer.exe"), adresse], stdin=subprocess.DEVNULL)
+    except OSError as e:
+        raise ErreurWindows(f"Explorateur : {e}") from e
+
+
 def powershell(script: str, nom: str = "") -> str:
     exe = dossier_systeme() / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     # Sans les variables qui feraient charger du code étranger avec les droits administrateur (profileur de .NET…).

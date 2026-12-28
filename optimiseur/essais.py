@@ -48,6 +48,7 @@ class Suivi:
     photo: dict[str, Any] = field(default_factory=dict)
     un_par_un: dict[str, str] = field(default_factory=dict)  # option → « ok », « absent », ou le problème
     appliques: list[str] = field(default_factory=list)
+    refuses: dict[str, str] = field(default_factory=dict)  # réussis seuls, ratés tous ensemble
     apres_redemarrage: dict[str, str] = field(default_factory=dict)  # seulement les problèmes
     avis: dict[str, str] = field(default_factory=dict)
     retour: dict[str, str] = field(default_factory=dict)  # seulement les différences
@@ -114,8 +115,11 @@ class Essais:
         for o in self.options:
             self.suivi.un_par_un[o.id] = self._un(o)
         for o in self.reversibles:
-            if self.moteur.appliquer(o).issue is Issue.FAIT:
+            r = self.moteur.appliquer(o)
+            if r.issue is Issue.FAIT:
                 self.suivi.appliques.append(o.id)
+            elif not r.ok and self.suivi.un_par_un[o.id] == "ok":
+                self.suivi.refuses[o.id] = f"{r.issue.value}, {r.raison}"
         self._noter(Phase.APPLIQUES)
 
     def _un(self, o: Option) -> str:
@@ -181,7 +185,8 @@ class Essais:
         return "\n".join([
             entete, f"Partie : {s.phase.value}", f"Un par un, réussis ({len(bons)}) : {' '.join(bons)}",
             f"Un par un, les autres ({len(autres)}) :", *liste(autres),
-            f"Tous à la fois : {len(s.appliques)} appliqués. Remis par Windows après le redémarrage :",
+            f"Tous à la fois : {len(s.appliques)} appliqués. Ratés alors qu'ils marchaient seuls :", *liste(s.refuses),
+            "Remis par Windows après le redémarrage :",
             *liste(s.apres_redemarrage),
             "Vus à l'écran : " + (" ".join(k for k, v in s.avis.items() if v == Avis.VU) or "aucun"),
             "Pas vus : " + (" ".join(k for k, v in s.avis.items() if v == Avis.PAS_VU) or "aucun"),

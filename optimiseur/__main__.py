@@ -30,16 +30,22 @@ def _pc(dossier: Path, demonstration: bool) -> PC:
 def main() -> int:
     from gpu_tuner.interface.cli import dossier_defaut
     from gpu_tuner.interface.gui import appliquer_sens
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
 
     from . import langue
     from .interface.fenetre import Fenetre
+    from .windows.base import ErreurWindows
 
     langue.activer(base=dossier_defaut())
     app = QApplication.instance() or QApplication(sys.argv)
     appliquer_sens()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        f = Fenetre(_pc(Path(d), "--demonstration" in sys.argv[1:]))
+        try:
+            f = Fenetre(_pc(Path(d), "--demonstration" in sys.argv[1:]))
+        except ErreurWindows as e:
+            if "--verifier" not in sys.argv[1:]:
+                QMessageBox.critical(None, "opti", langue.tr("opti ne peut pas lire ce Windows : {raison}", raison=e))
+            return 4
         f.show()
         if "--verifier" in sys.argv[1:]:  # contrôle du programme compilé, sur GitHub : s'ouvre, lit, se ferme
             while f.travail is not None:

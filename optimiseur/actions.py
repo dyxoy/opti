@@ -20,7 +20,7 @@ class Demarrage(IntEnum):
     DESACTIVE = 4
 
 
-REG_SZ, REG_BINARY, REG_DWORD = 1, 3, 4
+REG_SZ, REG_EXPAND_SZ, REG_BINARY, REG_DWORD = 1, 2, 3, 4
 
 
 @dataclass(frozen=True)

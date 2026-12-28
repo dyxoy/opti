@@ -59,3 +59,27 @@ def test_antivirus_et_anti_triche_refuses(w, tmp_path):
 def test_antivirus_sous_un_autre_nom(w):
     w.poser(Ruche.PC, RUN, "Protection", texte(r"C:\Program Files\Malwarebytes\mbamtray.exe"))
     assert next(x for x in demarrage.lister(w) if x.nom == "Protection").verrou
+
+
+@pytest.mark.parametrize(("nom", "commande"), [
+    ("Discord", r"C:\Users\Melanie\AppData\Local\Discord\Update.exe"), ("X", r'"C:\Users\Norton Dupont\x.exe" -a'),
+    ("Relance", r"C:\relance.exe"), ("Y", "C:\\y.exe\t-a")])
+def test_nom_du_compte_ou_bout_de_mot_ne_verrouille_pas(w, nom, commande):
+    w.poser(Ruche.UTILISATEUR, RUN, nom, texte(commande))
+    assert next(x for x in demarrage.lister(w) if x.nom == nom).verrou == ""
+
+
+@pytest.mark.parametrize(("nom", "commande"), [
+    ("EA", r"C:\Program Files\EA\EAAntiCheat.Tray.exe"), ("WRSVC", r"C:\Program Files\Webroot\WRSA.exe"),
+    ("ELAN Touchpad", r"C:\Program Files\Elantech\ETDCtrl.exe"),
+    ("Pave", r"rundll32.exe C:\Windows\System32\synaptics.dll,Start")])
+def test_autres_protections_et_pilotes(w, nom, commande):
+    w.poser(Ruche.PC, RUN, nom, texte(commande))
+    assert next(x for x in demarrage.lister(w) if x.nom == nom).verrou
+
+
+@pytest.mark.parametrize("valeur", [Valeur(1, b"abc"), Valeur(3, b"abcd"), Valeur(4, b"\1\0\0\0")])
+def test_valeur_mal_ecrite_verrouillee_sans_cacher_les_autres(w, valeur):
+    w.poser(Ruche.UTILISATEUR, RUN, "Bizarre", valeur)
+    p = {x.nom: x for x in demarrage.lister(w)}
+    assert len(p) == 5 and p["Bizarre"].verrou == demarrage.ILLISIBLE

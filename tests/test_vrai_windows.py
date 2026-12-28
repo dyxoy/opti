@@ -268,6 +268,37 @@ def test_dossier_de_l_historique_protege():
         d.rmdir()
 
 
+def test_une_seule_fenetre_a_la_fois():
+    from optimiseur.windows import coffre
+
+    d = coffre.dossier_protege("opti-essai-verrou")
+    try:
+        premier = coffre.Verrou(d)
+        with pytest.raises(coffre.DejaOuvert):
+            coffre.Verrou(d)
+        premier.rendre()
+        premier.rendre()
+        coffre.Verrou(d).rendre()
+        assert not list(d.iterdir())  # le fichier du verrou part avec lui
+    finally:
+        d.rmdir()
+
+
+def test_onedrive_derriere_une_jonction(tmp_path, monkeypatch):
+    import _winapi
+
+    vrai, lien = tmp_path / "vrai", tmp_path / "OneDrive"
+    (vrai / "Documents").mkdir(parents=True)
+    _winapi.CreateJunction(str(vrai), str(lien))
+    connu = fichiers.dossier_connu
+    monkeypatch.setattr(fichiers, "dossier_connu", lambda i: {
+        fichiers.PERSONNELS["Documents"]: str(lien / "Documents"), fichiers.PROFIL: str(tmp_path)}.get(i) or connu(i))
+    try:
+        assert onedrive.Blocage.REDIRIGE in onedrive.examiner(fichiers.DisqueReel()).blocages
+    finally:
+        os.rmdir(lien)
+
+
 def test_compte_modifiable():
     from optimiseur.windows import compte
 
@@ -289,6 +320,7 @@ def test_fenetre_sur_le_vrai_windows(w):
     app = QApplication.instance() or QApplication([])
     avant = etat_complet(w)
     p = pc.reel()
+    assert pc.reel().lecture_seule == pc.DEJA_OUVERT  # une deuxième fenêtre ne peut rien modifier
     assert p.lecture_seule is None and not p.demonstration  # une machine virtuelle, reconnue comme telle
     assert p.essais is not None and p.essais.redemarre() and 0 < time.time() - p.essais.demarre_le() < 86400
     f = Fenetre(p, confirmer=lambda *_: True)
@@ -316,6 +348,9 @@ def test_fenetre_sur_le_vrai_windows(w):
     f.close()
     assert len(faites) > 15 and set(faites) <= set(PROFILS["allege"]) and faites == choisies
     assert not messages and not f.isVisible() and not p.moteur.actifs()
+    libre = pc.reel()  # la place est rendue
+    assert libre.lecture_seule is None
+    libre.fermer()
     apres = etat_complet(w)
     assert {k: (avant[k], apres[k]) for k in avant if avant[k] != apres[k]} == {}
 

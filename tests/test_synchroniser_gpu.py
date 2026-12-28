@@ -114,3 +114,10 @@ def test_seulement_les_vraies_versions(version: str) -> None:
 def test_copie_du_depot_intacte() -> None:
     """La vraie copie de ce dépôt."""
     s.verifier()
+
+
+@pytest.mark.parametrize(("publiee", "ici", "voulue"), [
+    ("v0.1.0", "v0.1.0", None), ("v0.1.0", "v0.2.0", "v1.0.4"), ("v0.9.0", "v0.10.0", "v1.0.4"), ("v0.2.0", "v0.1.0", None)])
+def test_publication_comparee_a_ce_qui_est_publie(publiee, ici, voulue) -> None:
+    """Une publication ratée est retentée : seule compte la copie contenue dans la dernière version d'opti."""
+    assert s.suivante("v1.0.3", {"version": publiee}, {"version": ici}) == voulue

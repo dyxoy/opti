@@ -53,7 +53,7 @@ class Contenu:
 
 
 def _ligne(objet: dict[str, Any]) -> bytes:
-    corps = json.dumps(objet, ensure_ascii=False, separators=(",", ":")).encode()
+    corps = json.dumps(objet, ensure_ascii=False, separators=(",", ":")).encode(errors="surrogatepass")
     return b"%08x " % zlib.crc32(corps) + corps + b"\n"
 
 
@@ -104,6 +104,21 @@ class Journal:
     def debut(self, numero: int, option: str, utilisateur: str, pas: list[Pas], cles: list[tuple[str, str]]) -> None:
         self.noter(DEBUT, numero=numero, option=option, utilisateur=utilisateur, cles=[list(c) for c in cles],
                    pas=[{"action": en_dict(p.action), "origine": p.origine, "voulu": p.voulu} for p in pas])
+
+    def reparer(self) -> Path:
+        """Repart des lignes encore lisibles. L'historique abîmé est gardé à côté, sous le nom rendu."""
+        lignes = self.lire().lignes
+        n = 1
+        while (copie := self.fichier.with_name(f"{self.fichier.stem}-abime-{n}{self.fichier.suffix}")).exists():
+            n += 1
+        neuf = self.fichier.with_suffix(".tmp")
+        for fichier, octets in ((copie, self._octets()), (neuf, b"".join(map(_ligne, lignes)))):
+            with fichier.open("wb") as f:
+                f.write(octets)
+                f.flush()
+                os.fsync(f.fileno())
+        os.replace(neuf, self.fichier)  # d'un coup : jamais un historique à moitié écrit
+        return copie
 
     # ---------------------------------------------------------------- relecture
     def lire(self) -> Contenu:

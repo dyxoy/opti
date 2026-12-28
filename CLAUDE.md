@@ -18,6 +18,8 @@ Optimiseur Windows 11 (produit principal). Gpu-auto-tweak en est l'onglet « Car
 ## Pièges
 - Fenêtre : toute lecture ou écriture de Windows passe par `Fenetre.travailler` (hors du fil de Qt, une seule à la fois, refusée pendant une recherche sur la carte). Elle ne se ferme pas au milieu d'un changement.
 - L'onglet « Carte graphique » contient la vraie `FenetreAccueil` ; elle se ferme par `OngletGpu.fermer`, sinon l'origine de la carte n'est pas remise.
+- Une seule fenêtre d'opti modifie le PC (`coffre.Verrou`, rendu par `PC.fermer`) ; une deuxième est en lecture seule. Tout problème à l'ouverture (`pc.reel`) donne une lecture seule expliquée, jamais un plantage.
+- Liens : toujours `QDesktopServices.openUrl` ; sous Windows, `outils.Liens` les fait ouvrir par l'Explorateur, sans les droits administrateur (à tester dans le faux PC).
 - Une clé de registre à créer sous un endroit protégé (HKLM\SYSTEM) ne pourrait pas être retirée : l'option devient « sans objet ».
 - Fichiers effacés par poignée (`windows/fichiers.py`), après contrôle du vrai chemin : jamais `unlink` ou `rmtree`.
 - Journaux GitHub lisibles : `gh api repos/dyxoy/opti/actions/jobs/<id>/logs`.

@@ -192,13 +192,14 @@ class DisqueReel(Disque):
         comptes: dict[str, CompteOneDrive] = {}
         for nom in registre.sous_cles(Ruche.UTILISATEUR, ONEDRIVE):
             v = registre.lire(Ruche.UTILISATEUR, f"{ONEDRIVE}\\{nom}", "UserFolder")
-            if v is not None and (d := lire_texte(v)):
+            if v is not None and lire_texte(v):  # vrais chemins, comme pour les dossiers personnels qu'on y compare
+                d = _reel(lire_texte(v))
                 comptes[d.lower()] = CompteOneDrive(d, not nom.lower().startswith("personal"))
         # Dossiers restés là après une déconnexion : leurs fichiers comptent aussi.
         profil = dossier_connu(PROFIL)
         for e in lister(profil):
-            d = f"{profil}\\{e.nom}"
             if e.nom.lower().startswith("onedrive") and e.genre in (Genre.DOSSIER, Genre.NUAGE):
+                d = _reel(f"{profil}\\{e.nom}")
                 comptes.setdefault(d.lower(), CompteOneDrive(d, e.nom.lower().startswith("onedrive - ")))
         return list(comptes.values())
 

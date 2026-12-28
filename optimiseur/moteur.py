@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from . import etats, interdits
-from .actions import Action, EcrirePartie, EcrireValeur, Ruche
+from .actions import Action, EcrirePartie, EcrireValeur, RetirerApplication, Ruche
 from .catalogue.fiche import Option
 from .journal import ANNULATION, ANNULE, FIN, GARDE, Changement, Contenu, Journal, Pas
 from .windows.base import Windows
@@ -30,6 +30,7 @@ class Issue(StrEnum):
     ECHEC = "echec"  # une écriture n'a pas pris : tout a été remis
     A_VERIFIER = "a_verifier"  # tout n'a pas pu être remis ; reste dans l'historique
     CHANGE = "change"  # modifié depuis par Windows ou par l'utilisateur : on demande avant d'écraser
+    STORE = "store"  # Windows n'a plus l'application : seule la personne peut la reprendre dans le Store
 
 
 @dataclass
@@ -112,6 +113,7 @@ class Moteur:
             self.journal.debut(numero, option.id, self.windows.utilisateur, pas, cles)
         except OSError as e:  # disque plein : rien n'est noté, donc rien n'est écrit
             return Resultat(option.id, Issue.REFUSE, f"historique non enregistré : {e}")
+        self._prevenir()  # le fichier de secours connaît l'état d'origine avant la première écriture
 
         rates: list[Action] = []
         raison = ""
@@ -146,13 +148,15 @@ class Moteur:
         actif = self._actif(option)
         if actif is None:
             return Resultat(option, Issue.REFUSE, "rien à annuler")
-        if not forcer:
-            try:
-                changees = [p.action for p in actif.pas if self._changee(p)]
-            except Exception as e:  # noqa: BLE001
-                return Resultat(option, Issue.REFUSE, f"état actuel illisible : {e}")
-            if changees:
-                return Resultat(option, Issue.CHANGE, "modifié depuis", changees)
+        try:
+            changees = [] if forcer else [p.action for p in actif.pas if self._changee(p)]
+            store = [p.action for p in actif.pas if self._seulement_au_store(p)]
+        except Exception as e:  # noqa: BLE001
+            return Resultat(option, Issue.REFUSE, f"état actuel illisible : {e}")
+        if changees:
+            return Resultat(option, Issue.CHANGE, "modifié depuis", changees)
+        if store:  # rien n'est commencé : l'option reste dans l'historique jusqu'à ce que l'application soit reprise
+            return Resultat(option, Issue.STORE, "à reprendre dans le Store", store)
         try:
             self.journal.noter(ANNULATION, numero=actif.numero)
         except OSError as e:
@@ -164,6 +168,10 @@ class Moteur:
     def _changee(self, p: Pas) -> bool:
         courant = etats.lire(self.windows, p.action)
         return not etats.pareil(p.action, courant, p.voulu) and not etats.pareil(p.action, courant, p.origine)
+
+    def _seulement_au_store(self, p: Pas) -> bool:
+        return (isinstance(p.action, RetirerApplication) and p.origine["present"] and not p.origine["origine"]
+                and not etats.lire(self.windows, p.action)["present"])
 
     def tout_annuler(self, forcer: bool = False) -> list[Resultat]:
         """Du plus récent au plus ancien. Un échec n'arrête pas la suite."""

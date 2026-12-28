@@ -75,8 +75,12 @@ jobs:
           git commit -m "Gpu-auto-tweak $VERSION"
           git push origin HEAD:main
 
+  # Aussi quand la copie est déjà à jour : une publication ratée la fois d'avant est retentée.
   publier:
-    needs: [chercher, enregistrer]
+    needs: [chercher, tester, enregistrer]
+    if: >-
+      !cancelled() && needs.chercher.result == 'success' &&
+      (needs.enregistrer.result == 'success' || needs.chercher.outputs.nouvelle == 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -86,15 +90,28 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
       # Tant qu'opti n'a pas sa première version (décidée par la personne qui tient le projet), rien n'est publié.
       - name: Nouvelle version d'opti
         run: |
           derniere=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
           if [ -z "$derniere" ]; then
-            echo "::notice::opti n'a pas encore de première version : copie faite, rien à publier."
+            echo "opti n'a pas encore de première version, rien à publier."
             exit 0
           fi
-          [[ "$derniere" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "::error::version inattendue : $derniere"; exit 1; }
-          suivante="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/gpu-auto-tweak.json?ref=$derniere" > "$RUNNER_TEMP/publiee.json"
+          suivante=$(python3 scripts/synchroniser_gpu.py suivante "$derniere" "$RUNNER_TEMP/publiee.json")
+          if [ -z "$suivante" ]; then
+            echo "$derniere contient déjà cette version de Gpu-auto-tweak."
+            exit 0
+          fi
+          en_cours=$(gh run list --workflow publication.yml --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$en_cours" != 0 ]; then
+            echo "Une publication est déjà en cours."
+            exit 0
+          fi
           gh workflow run publication.yml --ref main -f version="$suivante"
           echo "::notice::publication de $suivante lancée"

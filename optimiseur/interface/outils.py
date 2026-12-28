@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
+import sys
 import threading
 from collections.abc import Callable
 from typing import Any
 
 from gpu_tuner.interface.accueil import ICONES, _bouton, _label, _vider
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QDir, QObject, Qt, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
 label, bouton, vider = _label, _bouton, _vider
@@ -62,6 +65,27 @@ def page() -> tuple[QScrollArea, QVBoxLayout]:
     v.setAlignment(Qt.AlignmentFlag.AlignTop)
     zone.setWidget(w)
     return zone, v
+
+
+class Liens(QObject):
+    """Sous Windows, tous les liens de la fenêtre, onglet « Carte graphique » compris, passent par l'Explorateur : ouvert
+    directement, le navigateur aurait les droits administrateur d'opti."""
+    def __init__(self) -> None:
+        super().__init__()
+        if sys.platform == "win32":
+            self.brancher()
+
+    def brancher(self) -> None:
+        for genre in ("http", "https", "file"):
+            QDesktopServices.setUrlHandler(genre, self, "ouvrir")
+
+    @Slot(QUrl)
+    def ouvrir(self, lien: QUrl) -> None:
+        from ..windows.base import ErreurWindows
+        from ..windows.commandes import ouvrir_lien
+
+        with contextlib.suppress(ErreurWindows):  # la page ne s'ouvre pas : rien d'autre à faire
+            ouvrir_lien(QDir.toNativeSeparators(lien.toLocalFile()) if lien.isLocalFile() else lien.toString())
 
 
 class Travail(QObject):

@@ -7,7 +7,7 @@ from ..essais import Phase
 from ..langue import a_traduire
 from ..moteur import Issue, Statut
 from ..onedrive import Blocage
-from ..pc import WINDOWS_10
+from ..pc import DEJA_OUVERT, DOSSIER, INCONNU, WINDOWS_10
 
 STATUTS = {Statut.APPLIQUEE: a_traduire("Déjà fait"), Statut.PAS_APPLIQUEE: a_traduire("Pas fait"),
            Statut.EN_PARTIE: a_traduire("Fait en partie"), Statut.SANS_OBJET: a_traduire("Absent de ce PC"),
@@ -16,6 +16,7 @@ ISSUES = {Issue.FAIT: a_traduire("Fait"), Issue.DEJA: a_traduire("Déjà fait"),
           Issue.REFUSE: a_traduire("Refusé : rien n'a été modifié"),
           Issue.ECHEC: a_traduire("Échec : l'état d'avant a été remis"),
           Issue.A_VERIFIER: a_traduire("À vérifier : tout n'a pas pu être remis"),
+          Issue.STORE: a_traduire("À reprendre dans le Store : Windows n'a plus cette application"),
           Issue.CHANGE: a_traduire("Modifié depuis par Windows ou par vous")}
 PREUVES = {Preuve.MICROSOFT: a_traduire("Réglage décrit par Microsoft"),
            Preuve.LIMITEE: a_traduire("Décrit par Microsoft, mais seulement pour les entreprises et les écoles"),
@@ -42,6 +43,11 @@ LECTURE_SEULE = {
     "gere": a_traduire("Ce PC est géré par une entreprise ou une école : il est montré en lecture seule."),
     "autre_compte": a_traduire("Le logiciel est ouvert avec un autre compte que votre session : les réglages iraient au "
                                "mauvais utilisateur. Rien ne peut être modifié."),
+    INCONNU: a_traduire("Windows n'a pas dit à qui appartient ce PC. Dans le doute, rien ne peut être modifié."),
+    DOSSIER: a_traduire("Le dossier de l'historique (ProgramData\\opti) n'est pas sûr : un autre programme l'a créé, ou "
+                        "Windows le refuse. Supprimez-le, puis rouvrez opti. D'ici là, rien ne peut être modifié."),
+    DEJA_OUVERT: a_traduire("opti est déjà ouvert dans une autre fenêtre ou une autre session. Celle-ci montre l'état du "
+                            "PC sans rien modifier."),
     WINDOWS_10: a_traduire("Le nettoyage demande Windows 11. La carte graphique reste réglable."),
 }
 ESSAIS = {
