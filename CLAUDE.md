@@ -21,6 +21,7 @@ Optimiseur Windows 11 (produit principal). Gpu-auto-tweak en est l'onglet « Car
 - Une seule fenêtre d'opti modifie le PC (`coffre.Verrou`, rendu par `PC.fermer`) ; une deuxième est en lecture seule. Tout problème à l'ouverture (`pc.reel`) donne une lecture seule expliquée, jamais un plantage.
 - Liens : toujours `QDesktopServices.openUrl` ; sous Windows, `outils.Liens` les fait ouvrir par l'Explorateur, sans les droits administrateur (à tester dans le faux PC).
 - Une clé de registre à créer sous un endroit protégé (HKLM\SYSTEM) ne pourrait pas être retirée : l'option devient « sans objet ».
+- Programme compilé : Gpu-auto-tweak lance d'autres programmes (surveillant, reprise, démarrage, ventilateurs) cherchés à côté d'`opti.exe` sous leur nom d'origine ; ils sont dans `installateur/opti.spec` et `version-essai.yml`, et `tests/test_compilation.py` les compte.
 - Fichiers effacés par poignée (`windows/fichiers.py`), après contrôle du vrai chemin : jamais `unlink` ou `rmtree`.
 - Journaux GitHub lisibles : `gh api repos/dyxoy/opti/actions/jobs/<id>/logs`.
 

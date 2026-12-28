@@ -198,7 +198,8 @@ class DisqueReel(Disque):
         # Dossiers restés là après une déconnexion : leurs fichiers comptent aussi.
         profil = dossier_connu(PROFIL)
         for e in lister(profil):
-            if e.nom.lower().startswith("onedrive") and e.genre in (Genre.DOSSIER, Genre.NUAGE):
+            # Un lien aussi : dossier OneDrive déplacé sur un autre disque. S'il est illisible, l'examen le dira.
+            if e.nom.lower().startswith("onedrive") and e.genre is not Genre.FICHIER:
                 d = _reel(f"{profil}\\{e.nom}")
                 comptes.setdefault(d.lower(), CompteOneDrive(d, e.nom.lower().startswith("onedrive - ")))
         return list(comptes.values())

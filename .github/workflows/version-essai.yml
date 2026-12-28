@@ -13,7 +13,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -31,6 +31,18 @@ jobs:
           grep -F "essai$GITHUB_RUN_NUMBER" optimiseur/__init__.py
       - name: Compilation
         run: pyinstaller installateur/opti.spec --noconfirm
+      - name: Programme des ventilateurs (Rust, version figée dans rust-toolchain.toml)
+        run: python gpu-auto-tweak/scripts/compiler_ventilateurs.py dist/opti
+      - name: L'onglet « Carte graphique » a ses programmes, et une recherche simulée va au bout
+        shell: pwsh
+        run: |
+          foreach ($nom in "gpu-tuner", "gpu-tuner-cli", "gpu-tuner-surveillant", "gpu-tuner-ventilateurs") {
+            if (-not (Test-Path "dist/opti/$nom.exe")) { Write-Error "$nom.exe absent"; exit 1 }
+          }
+          & dist/opti/gpu-tuner-cli.exe --dossier "$env:RUNNER_TEMP/demo" rechercher --simulation nvidia --mode oc-uv --duree rapide
+          if ($LASTEXITCODE -ne 0) { Write-Error "recherche simulée (surveillant compris) : code $LASTEXITCODE"; exit 1 }
+          $p = Start-Process dist/opti/gpu-tuner.exe -ArgumentList "--dossier", "$env:RUNNER_TEMP/vide", "--demarrage" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Error "gpu-tuner.exe --demarrage ne finit pas"; exit 1 }
       - name: Le programme compilé s'ouvre et lit ce Windows
         shell: pwsh
         run: |
