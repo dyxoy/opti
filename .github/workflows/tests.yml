@@ -41,7 +41,7 @@ jobs:
         run: python scripts/synchroniser_gpu.py copier "$VERSION" "$COMMIT"
       - name: Copie intacte
         run: python scripts/synchroniser_gpu.py verifier
-      - name: Bibliothèques système pour Qt (sans les polices, 61 Mo : opti n'a que le français pour l'instant)
+      - name: Bibliothèques système pour Qt (sans les polices, 61 Mo, inutiles ici)
         if: runner.os == 'Linux'
         run: |
           for essai in 1 2 3; do

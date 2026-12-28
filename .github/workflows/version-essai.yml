@@ -22,7 +22,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Dépendances (versions et empreintes figées)
-        run: pip install --require-hashes --only-binary :all: -r gpu-auto-tweak/installateur/dependances.txt
+        run: |
+          pip install --require-hashes --only-binary :all: -r gpu-auto-tweak/installateur/dependances.txt
       - name: Numéro de la version d'essai
         shell: bash
         run: |
