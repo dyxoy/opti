@@ -39,9 +39,10 @@ Quand le bureau de Windows est là, **laisser Windows Update finir**, redémarre
 Pour y revenir : éteindre le faux PC, puis dans VirtualBox **Snapshots → `propre` → Restore**.
 
 ## 4. Mettre opti dedans
-1. Menu **Devices → Drag and Drop → Host to Guest**, puis glisser `opti-essai.zip` sur le bureau du faux PC.
-2. Clic droit → **Extraire tout**, puis ouvrir `opti\opti.exe`.
-3. Windows prévient que l'éditeur est inconnu, car le programme n'est pas signé : « Informations complémentaires », puis « Exécuter quand même ».
+1. Sur le vrai PC, connecté à GitHub : [version-essai](https://github.com/dyxoy/opti/actions/workflows/version-essai.yml), ouvrir la ligne la plus récente avec une coche verte, puis en bas, **Artifacts → `opti-essai`**. Un fichier de 45 Mo se télécharge ; GitHub le garde 30 jours.
+2. Menu **Devices → Drag and Drop → Host to Guest**, puis glisser `opti-essai.zip` sur le bureau du faux PC.
+3. Clic droit → **Extraire tout**, puis ouvrir `opti\opti.exe`.
+4. Windows prévient que l'éditeur est inconnu, car le programme n'est pas signé : « Informations complémentaires », puis « Exécuter quand même ».
 
 En haut, le bandeau doit dire « Version d'essai ». S'il dit « Démonstration », le faux PC n'a pas été reconnu : rien ne sera modifié. Envoyer une capture d'écran.
 
