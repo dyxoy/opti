@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 
 import pytest
 
@@ -288,7 +289,8 @@ def test_fenetre_sur_le_vrai_windows(w):
     app = QApplication.instance() or QApplication([])
     avant = etat_complet(w)
     p = pc.reel()
-    assert p.lecture_seule is None and not p.demonstration
+    assert p.lecture_seule is None and not p.demonstration  # une machine virtuelle, reconnue comme telle
+    assert p.essais is not None and p.essais.redemarre() and 0 < time.time() - p.essais.demarre_le() < 86400
     f = Fenetre(p, confirmer=lambda *_: True)
     messages = []
     f.informer = lambda *a: messages.append(a)

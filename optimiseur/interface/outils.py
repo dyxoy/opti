@@ -30,6 +30,7 @@ QLabel#rouge {{ color: #ff6a80; font-weight: 600; }}
 QPushButton#principal {{ border: none; color: white; font-size: 16px; font-weight: 700; padding: 10px 22px;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ff2e4d, stop:1 #ff8a1f); }}
 QPushButton#principal:disabled {{ background: #2a2238; color: #5e5478; }}
+QPushButton:checked {{ border: 2px solid #ff8a1f; background: rgba(255, 138, 31, 0.25); }}
 QCheckBox {{ spacing: 10px; }}
 QCheckBox::indicator {{ width: 20px; height: 20px; border-radius: 5px; border: 2px solid #6b5a8f; background: #1f1630; }}
 QCheckBox::indicator:hover {{ border-color: #c07bff; }}

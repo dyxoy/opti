@@ -439,7 +439,7 @@ Une étape est finie quand sa vérification **réussit**. Sinon, on ne passe pas
 | 8 | Nouvelle fenêtre et onglet carte graphique | Images de tous les écrans dans les 28 langues sans texte coupé ; fermeture de la fenêtre pendant une recherche : origine remise, comme avant |
 
 ### Partie B — faux PC
-Un Windows 11 **Famille** et un **Professionnel**, versions prises en charge du moment. Je te guiderai pas à pas pour l'installer. Une copie de l'état propre est gardée et remise avant chaque série.
+Un Windows 11 **Famille** et un **Professionnel**, versions prises en charge du moment. Le guide pas à pas est dans `docs/FAUX_PC.md`. La version d'essai ne modifie Windows que dans une machine virtuelle reconnue ; sa page « Essais du faux PC » fait seule les étapes 9 et 10, sauf ce qui se voit à l'écran, et donne un rapport à copier. Une copie de l'état propre est gardée et remise avant chaque série.
 
 | Étape | Travail | Réussi si… |
 |---|---|---|

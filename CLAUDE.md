@@ -12,6 +12,7 @@ Optimiseur Windows 11 (produit principal). Gpu-auto-tweak en est l'onglet « Car
 - Copie intacte ? `python scripts/synchroniser_gpu.py verifier`
 - Installation : `pip install -e "./gpu-auto-tweak[dev]"` (PySide6, pytest, ruff) et les bibliothèques de Qt (voir `gpu-auto-tweak/CLAUDE.md`)
 - Tests d'opti : `python -m pytest -q tests` ; style : `ruff check .` ; contrôle : `python scripts/verifier_ecritures.py`
+- Version d'essai pour le faux PC : `.github/workflows/version-essai.yml` (à chaque envoi, à prendre dans « Artifacts » ; rien n'est publié) ; guide : `docs/FAUX_PC.md`
 - Démonstration (PC imaginaire) : `python -m optimiseur` ; images de tous les écrans : `python -m tests.galerie dossier`
 
 ## Pièges
@@ -28,6 +29,6 @@ Optimiseur Windows 11 (produit principal). Gpu-auto-tweak en est l'onglet « Car
 - Celles de `gpu-auto-tweak/CLAUDE.md` valent ici : jamais de vrai matériel depuis Claude, textes en français dans `tr("…")`, « à tester sur le PC » pour ce qui n'est pas prouvé.
 - Liste noire de `SPEC.md` §2.1 : jamais modifiée, même en mode expert.
 - Toute écriture passe par `Moteur` puis `windows/base.py`, qui contrôlent chacun la liste noire. Une fiche ne contient que des actions connues, jamais une commande. `verifier_ecritures.py` échoue sinon.
-- Jamais `python -m optimiseur --vrai-windows` ni `tests/test_vrai_windows.py` ailleurs que sur les machines Windows de GitHub ou dans le faux PC.
+- Rien n'est modifié hors d'un faux PC (`compte.faux_pc`, contrôlé par `pc.reel`) jusqu'à l'étape 15 du SPEC. Ne pas contourner. `tests/test_vrai_windows.py` : machines Windows de GitHub seulement.
 - `Option.prouvee` (`catalogue/fiche.py`) : remplie seulement après l'étape 9 du SPEC, édition par édition. Une version publique ne montre que les options prouvées.
 - README.md en anglais, README.fr.md en français : modifier les deux.

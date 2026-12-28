@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .catalogue import OPTIONS
 from .catalogue.fiche import Option
+from .essais import Essais
 from .journal import Journal
 from .moteur import Moteur
 from .secours import tenir_a_jour
 from .windows.base import Windows
 from .windows.bilan import Bilan
 from .windows.disque import Disque
+
+
+class PasUnFauxPC(Exception):
+    """Version d'essai : rien n'est jamais modifié hors d'une machine virtuelle."""
+
 
 WINDOWS_10 = "windows_10"  # avec celles de `windows/compte.py`
 
@@ -30,6 +37,7 @@ class PC:
     # Version d'essai : toutes les options sont montrées. Version publique : seulement celles prouvées ici.
     essai: bool = True
     pages_ouvertes: list[str] = field(default_factory=list)
+    essais: Essais | None = None  # faux PC seulement
 
     @property
     def demonstration(self) -> bool:
@@ -49,8 +57,11 @@ def demonstration(dossier: Path) -> PC:
 
 
 def reel() -> PC:
-    """Le vrai PC. À tester dans le faux PC (SPEC.md §11, partie B) avant tout autre."""
+    """Le Windows où le logiciel tourne. Dans un faux PC seulement, jusqu'à l'étape 15 (SPEC.md §11)."""
     from .windows import bilan, commandes, compte
+
+    if not compte.faux_pc():
+        raise PasUnFauxPC
     from .windows.coffre import dossier_protege
     from .windows.fichiers import DisqueReel
     from .windows.reel import WindowsReel
@@ -61,9 +72,11 @@ def reel() -> PC:
         raison = WINDOWS_10
     w = WindowsReel()
     if raison == compte.SANS_DROITS:  # rien ne sera écrit : l'historique n'a pas besoin d'un dossier protégé
-        journal, apres = Journal(Path("historique-absent")), None
+        dossier, journal, apres = None, Journal(Path("historique-absent")), None
     else:
         dossier = dossier_protege("opti")
         journal = Journal(dossier / "historique.jsonl")
         apres = tenir_a_jour(dossier / f"secours-{w.utilisateur}.reg", w.utilisateur)
-    return PC(w, DisqueReel(), Moteur(w, journal, apres), bilan.lire, commandes.ouvrir_page, lecture_seule=raison)
+    moteur = Moteur(w, journal, apres)
+    essais = Essais(moteur, OPTIONS, dossier, compte.demarre_le, time.time) if dossier and raison is None else None
+    return PC(w, DisqueReel(), moteur, bilan.lire, commandes.ouvrir_page, lecture_seule=raison, essais=essais)

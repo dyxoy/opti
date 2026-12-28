@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..catalogue.fiche import Categorie, Preuve, Relance
+from ..essais import Phase
 from ..langue import a_traduire
 from ..moteur import Issue, Statut
 from ..onedrive import Blocage
@@ -43,6 +44,18 @@ LECTURE_SEULE = {
                                "mauvais utilisateur. Rien ne peut être modifié."),
     WINDOWS_10: a_traduire("Le nettoyage demande Windows 11. La carte graphique reste réglable."),
 }
+ESSAIS = {
+    Phase.DEPART: a_traduire("Prenez d'abord un instantané du faux PC. opti va essayer chaque réglage, puis tous les "
+                             "appliquer. Des applications de Windows seront retirées puis remises."),
+    Phase.EN_COURS: a_traduire("L'essai s'est arrêté au milieu. Vous pouvez le recommencer : opti annule d'abord ce qui "
+                               "était en cours."),
+    Phase.APPLIQUES: a_traduire("Tout est appliqué. Regardez maintenant chaque réglage ci-dessous, puis continuez."),
+    Phase.ANNULES: a_traduire("Tout est annulé. opti va comparer ce Windows avec celui du départ."),
+    Phase.FINI: a_traduire("C'est fini. Copiez le rapport et collez-le dans la conversation avec Claude."),
+}
+ESSAIS_BOUTONS = {Phase.DEPART: a_traduire("Commencer les essais"), Phase.EN_COURS: a_traduire("Recommencer"),
+                  Phase.APPLIQUES: a_traduire("J'ai fini de regarder : tout annuler"),
+                  Phase.ANNULES: a_traduire("Comparer avec le départ"), Phase.FINI: a_traduire("Refaire les essais")}
 BLOCAGES = {
     Blocage.REDIRIGE: a_traduire("Des dossiers personnels sont dans OneDrive. Dans les paramètres de OneDrive, arrêtez "
                                  "leur sauvegarde, puis vérifiez que vos fichiers sont revenus."),

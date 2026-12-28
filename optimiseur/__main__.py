@@ -1,13 +1,30 @@
-"""Ouvre opti : `python -m optimiseur`. Démonstration par défaut, tant qu'aucune option n'est prouvée (SPEC.md §11).
-`--vrai-windows` : le PC où il tourne. Dans le faux PC seulement, avant l'étape 15."""
+"""Ouvre opti : `python -m optimiseur`, ou `opti.exe` (version d'essai).
+
+Dans un faux PC (machine virtuelle), il lit et modifie ce Windows. Partout ailleurs : démonstration sur un PC imaginaire,
+jusqu'à l'étape 15 (SPEC.md §11). `--demonstration` la demande toujours."""
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gpu-auto-tweak"))  # lancé depuis les sources
+if TYPE_CHECKING:
+    from .pc import PC
+
+if not getattr(sys, "frozen", False):  # lancé depuis les sources
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gpu-auto-tweak"))
+
+
+def _pc(dossier: Path, demonstration: bool) -> PC:
+    from . import pc
+
+    if sys.platform == "win32" and not demonstration:
+        with contextlib.suppress(pc.PasUnFauxPC):
+            return pc.reel()
+    return pc.demonstration(dossier)
 
 
 def main() -> int:
@@ -15,15 +32,21 @@ def main() -> int:
     from gpu_tuner.interface.gui import appliquer_sens
     from PySide6.QtWidgets import QApplication
 
-    from . import langue, pc
+    from . import langue
     from .interface.fenetre import Fenetre
 
     langue.activer(base=dossier_defaut())
     app = QApplication.instance() or QApplication(sys.argv)
     appliquer_sens()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        f = Fenetre(pc.reel() if "--vrai-windows" in sys.argv[1:] else pc.demonstration(Path(d)))
+        f = Fenetre(_pc(Path(d), "--demonstration" in sys.argv[1:]))
         f.show()
+        if "--verifier" in sys.argv[1:]:  # contrôle du programme compilé, sur GitHub : s'ouvre, lit, se ferme
+            while f.travail is not None:
+                app.processEvents()
+            lu = f.bilan.windows is not None and not f.pc.demonstration
+            f.close()
+            return 0 if lu else 3
         return app.exec()  # type: ignore[union-attr]
 
 

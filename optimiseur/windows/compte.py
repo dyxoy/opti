@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import ctypes
+import time
 from ctypes import wintypes as t
 
-from ..actions import Ruche
+from ..actions import Ruche, lire_texte
 from . import registre
 from .base import ErreurWindows
+from .machines import est_virtuel
 from .reel import sid
 
 GERE, AUTRE_COMPTE, SANS_DROITS = "gere", "autre_compte", "sans_droits"
@@ -63,3 +65,19 @@ def _sid_du_bureau() -> str | None:
         return sid(h)
     finally:
         k.CloseHandle(h)
+
+
+BIOS = r"HARDWARE\DESCRIPTION\System\BIOS"
+
+
+def faux_pc() -> bool:
+    """Ce Windows tourne dans une machine virtuelle connue. Au moindre doute : non."""
+    lus = [registre.lire(Ruche.PC, BIOS, n) for n in ("SystemManufacturer", "SystemProductName")]
+    return None not in lus and est_virtuel(*(lire_texte(v) for v in lus if v is not None))
+
+
+def demarre_le() -> float:
+    """L'heure du dernier démarrage de Windows, en secondes."""
+    k = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined]
+    k.GetTickCount64.restype = ctypes.c_ulonglong
+    return time.time() - k.GetTickCount64() / 1000

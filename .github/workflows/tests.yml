@@ -41,14 +41,12 @@ jobs:
         run: python scripts/synchroniser_gpu.py copier "$VERSION" "$COMMIT"
       - name: Copie intacte
         run: python scripts/synchroniser_gpu.py verifier
-      - name: Bibliothèques système et polices pour Qt (tests de l'interface sans écran)
+      - name: Bibliothèques système pour Qt (sans les polices, 61 Mo : opti n'a que le français pour l'instant)
         if: runner.os == 'Linux'
-        timeout-minutes: 20
         run: |
           for essai in 1 2 3; do
             sudo timeout -k 10 90 apt-get update &&
-              sudo timeout -k 10 240 apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 \
-                fonts-noto-core fonts-noto-cjk && exit 0
+              sudo timeout -k 10 120 apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 && exit 0
             sleep 5
           done
           exit 1

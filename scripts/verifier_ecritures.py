@@ -1,7 +1,7 @@
 """Contrôle : tout ce qui touche à Windows ou au disque est à sa place (SPEC.md §6.1 et §11, étape 2).
 
 - registre, fonctions de Windows et programmes externes : seulement dans `optimiseur/windows/` ;
-- fichiers écrits ou effacés : seulement dans `optimiseur/windows/`, `journal.py` et `secours.py` ;
+- fichiers écrits ou effacés : seulement dans `optimiseur/windows/`, `journal.py`, `secours.py` et `essais.py` ;
 - programmes externes : seulement par `optimiseur/windows/commandes.py` ;
 - les fonctions `_ecrire…` de Windows, qui ne contrôlent pas la liste noire : seulement par `windows/base.py`.
 """
@@ -21,7 +21,7 @@ APPELS_PROGRAMMES = {"system", "popen", "startfile", "execv", "execve", "spawnv"
 APPELS_FICHIERS = {"unlink", "remove", "rmdir", "removedirs", "rename", "renames", "replace", "truncate", "write_text",
                    "write_bytes", "rmtree", "touch", "symlink_to", "hardlink_to", "chmod"}
 APPELS_CODE = {"eval", "exec", "compile", "__import__"}
-FICHIERS_PERMIS = {"journal.py", "secours.py"}
+FICHIERS_PERMIS = {"journal.py", "secours.py", "essais.py"}
 _BASE = ast.parse((RACINE / "optimiseur/windows/base.py").read_text(encoding="utf-8"))
 PRIVEES = {f.name for f in ast.walk(_BASE) if isinstance(f, ast.FunctionDef) and f.name.startswith("_")}
 

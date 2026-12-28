@@ -1,5 +1,6 @@
 """Les textes d'opti. Même méthode que Gpu-auto-tweak (`gpu_tuner/langue.py`) : écrits en français dans `tr("…")`, le
-texte français est la clé de sa traduction, dans `donnees/langues/<code>.json`. Texte absent : anglais, puis français."""
+texte français est la clé de sa traduction, dans
+`optimiseur/donnees/langues/<code>.json`. Texte absent : anglais, puis français."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from typing import Any
 
 from gpu_tuner import langue as gpu
 
-DOSSIER = Path(__file__).resolve().parents[1] / "donnees" / "langues"
+DOSSIER = Path(__file__).resolve().parent / "donnees" / "langues"  # pas celui de gpu_tuner
 _textes: dict[str, Any] = {}
 
 

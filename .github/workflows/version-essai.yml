@@ -1,0 +1,44 @@
+# Version d'essai d'opti pour le faux PC (SPEC.md §11, partie B) : un dossier à décompresser, rien n'est publié.
+# Hors d'une machine virtuelle, elle reste en démonstration. À prendre dans « Artifacts », en bas de la page du résultat.
+name: version-essai
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["optimiseur/**", "installateur/**", "gpu-auto-tweak/**", ".github/workflows/version-essai.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Dépendances (versions et empreintes figées)
+        run: pip install --require-hashes --only-binary :all: -r gpu-auto-tweak/installateur/dependances.txt
+      - name: Numéro de la version d'essai
+        shell: bash
+        run: |
+          sed -i "s/__version__ = .*/__version__ = \"0.0.0-essai$GITHUB_RUN_NUMBER\"/" optimiseur/__init__.py
+          grep -F "essai$GITHUB_RUN_NUMBER" optimiseur/__init__.py
+      - name: Compilation
+        run: pyinstaller installateur/opti.spec --noconfirm
+      - name: Le programme compilé s'ouvre et lit ce Windows
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/opti/opti.exe -ArgumentList "--verifier" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Error "opti.exe ne répond pas"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Error "opti.exe : code $($p.ExitCode)"; exit 1 }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: opti-essai
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30

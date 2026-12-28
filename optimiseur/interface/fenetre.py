@@ -9,6 +9,7 @@ from gpu_tuner.interface.accueil import charger_polices, taille_initiale, theme
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QFrame,
     QGridLayout,
@@ -23,11 +24,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import demarrage, nettoyage, onedrive
+from .. import __version__, demarrage, nettoyage, onedrive
 from ..actions import RetirerApplication
 from ..catalogue.fiche import Categorie, Option, Relance
 from ..catalogue.options import RIEN
 from ..catalogue.profils import PROFILS
+from ..essais import VISIBLES, Avis, Phase
 from ..journal import Changement
 from ..langue import taille, tr, trn
 from ..moteur import Issue, Resultat, Statut
@@ -38,6 +40,7 @@ from .onglet_gpu import OngletGpu
 from .outils import STYLE, Travail, bouton, cadre, label, page, vider
 
 ACCUEIL, NETTOYAGE, CARTE, HISTORIQUE, RESUME = "accueil", "nettoyage", "carte", "historique", "resume"
+ESSAIS = "essais"  # faux PC seulement
 
 
 class LigneOption(QFrame):
@@ -151,6 +154,9 @@ class Fenetre(QMainWindow):
         self._ajouter(CARTE, tr("Carte graphique"), self.gpu)
         zone, self.v_historique = page()
         self._ajouter(HISTORIQUE, tr("Historique"), zone)
+        if self.pc.essais is not None:
+            zone, self.v_essais = page()
+            self._ajouter(ESSAIS, tr("Essais du faux PC"), zone)
         self.zone_resume, self.v_resume = page()
         self.pages[RESUME] = self.pile.addWidget(self.zone_resume)  # pas dans le menu
         self.menu.currentRowChanged.connect(self._changer_page)
@@ -283,6 +289,7 @@ class Fenetre(QMainWindow):
             self._montrer_demarrage(programmes)
             self._montrer_historique(actifs)
             self._montrer_nettoyage()
+            self._montrer_essais()
             self._compter()
             if suite is not None:
                 suite()
@@ -342,8 +349,8 @@ class Fenetre(QMainWindow):
 
     def _changer_page(self, rang: int) -> None:
         self.pile.setCurrentIndex(rang)
-        self.barre.setVisible(rang not in (self.pages[CARTE], self.pages[NETTOYAGE], self.pages[HISTORIQUE],
-                                           self.pages[Categorie.DEMARRAGE.value]))
+        self.barre.setVisible(rang not in [self.pages.get(c) for c in (
+            CARTE, NETTOYAGE, HISTORIQUE, ESSAIS, Categorie.DEMARRAGE.value)])
         if rang == self.pages[CARTE]:
             self.gpu.ouvrir()
 
@@ -608,6 +615,77 @@ class Fenetre(QMainWindow):
 
     def verifier_onedrive(self) -> None:
         self.travailler(lambda: onedrive.examiner(self.pc.disque), self._montrer_onedrive)
+
+    # ---------------------------------------------------------------- essais du faux PC
+    def _montrer_essais(self) -> None:
+        e = self.pc.essais
+        if e is None:
+            return
+        v, phase = self.v_essais, e.suivi.phase
+        vider(v)
+        v.addWidget(label(tr("Essais du faux PC"), "titre_page"))
+        attente = phase in (Phase.APPLIQUES, Phase.ANNULES) and not e.redemarre()
+        v.addWidget(label(tr("Redémarrez maintenant le faux PC, puis rouvrez opti et revenez ici.") if attente
+                          else tr(textes.ESSAIS[phase]), "alerte"))
+        if phase is Phase.APPLIQUES and not attente:
+            v.addWidget(label(tr("« Je le vois » si l'effet est là. « Non » si rien n'a changé. Ne répondez pas si vous ne "
+                                 "savez pas."), "discret"))
+            self.b_avis = {}
+            for i in e.suivi.appliques:
+                if i in VISIBLES:
+                    v.addWidget(self._ligne_avis(i))
+        self.b_essais = bouton(tr(textes.ESSAIS_BOUTONS[phase]), "principal")
+        self.b_essais.setEnabled(not attente)
+        self.b_essais.clicked.connect(self.continuer_essais)
+        v.addWidget(self.b_essais, 0, Qt.AlignmentFlag.AlignLeft)
+        if phase is not Phase.DEPART:
+            f, c = cadre()
+            c.addWidget(label(tr("Rapport"), "nom_option"))
+            c.addWidget(label(self._rapport(), "discret"))
+            b = bouton(tr("Copier le rapport"))
+            b.clicked.connect(lambda: QApplication.clipboard().setText(self._rapport()))
+            c.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
+            v.addWidget(f)
+
+    def _ligne_avis(self, i: str) -> QFrame:
+        assert self.pc.essais is not None
+        f, c = cadre()
+        h = QHBoxLayout()
+        h.addWidget(label(self._nom(i), "nom_option"), 1)
+        boutons = [(a, bouton(t)) for a, t in ((Avis.VU, tr("Je le vois")), (Avis.PAS_VU, tr("Non")))]
+        for a, b in boutons:
+            b.setCheckable(True)
+            b.setChecked(self.pc.essais.suivi.avis.get(i) == a)
+            h.addWidget(b)
+
+        def choisir(a: Avis, coche: bool) -> None:
+            for autre, b in boutons:
+                b.setChecked(coche and autre is a)
+            assert self.pc.essais is not None
+            self.pc.essais.donner_avis(i, a if coche else None)
+
+        for a, b in boutons:
+            b.clicked.connect(lambda coche, x=a: choisir(x, coche))
+        self.b_avis[i] = dict(boutons)
+        c.addLayout(h)
+        c.addWidget(label(tr(self.lignes[i].option.effet)))
+        return f
+
+    def _rapport(self) -> str:
+        assert self.pc.essais is not None
+        return self.pc.essais.rapport(f"opti {__version__} · {self.bilan.windows} · {self.bilan.edition}")
+
+    def continuer_essais(self) -> None:
+        e = self.pc.essais
+        if e is None or self.pc.lecture_seule is not None:
+            return
+        phase = e.suivi.phase
+        action = {Phase.APPLIQUES: e.tout_annuler, Phase.ANNULES: e.comparer}.get(phase, e.commencer)
+        if action == e.commencer and not self.confirmer(
+                tr("Essais du faux PC"), tr("opti va modifier ce Windows et retirer des applications. À faire seulement dans "
+                                            "un faux PC, après un instantané."), tr("Commencer")):
+            return
+        self.travailler(action, lambda _: self.relire())
 
     # ---------------------------------------------------------------- messages et fermeture
     def _confirmer(self, titre: str, texte: str, oui: str) -> bool:

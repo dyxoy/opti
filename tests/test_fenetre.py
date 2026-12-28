@@ -197,6 +197,43 @@ def test_fermer_pendant_un_changement_attend_la_fin(ouvrir, app):
     assert {x.option for x in f.pc.moteur.actifs()} == set(PROFILS["discret"])
 
 
+# ---------------------------------------------------------------- essais du faux PC
+def test_essais_du_faux_pc(ouvrir, app, tmp_path):
+    from optimiseur.catalogue import OPTIONS
+    from optimiseur.essais import Essais, Phase
+    from optimiseur.interface.fenetre import ESSAIS
+
+    assert ESSAIS not in ouvrir().pages  # jamais montrés ailleurs
+    p = pc.demonstration(tmp_path / "e")
+    (tmp_path / "e").mkdir()
+    demarrage = [0.0]
+    p.essais = Essais(p.moteur, OPTIONS, tmp_path / "e", lambda: demarrage[0], lambda: 1000.0)
+    f = ouvrir(moteur=p.moteur, windows=p.windows, essais=p.essais)
+    depart = p.windows.instantane()
+    f.aller(ESSAIS)
+    f.reponse = False
+    f.b_essais.click()
+    assert f.travail is None and p.windows.instantane() == depart
+    f.reponse = True
+    f.b_essais.click()
+    attendre(f)
+    attendre(f)
+    assert p.essais.suivi.phase is Phase.APPLIQUES and not f.b_essais.isEnabled()  # redémarrer d'abord
+    demarrage[0] = 2000.0
+    f._montrer_essais()
+    f.b_avis["S03"]["vu"].click()
+    f.b_avis["S03"]["pas_vu"].click()
+    f.b_avis["E03"]["vu"].click()
+    assert p.essais.suivi.avis == {"S03": "pas_vu", "E03": "vu"}
+    f.grab().save(str(tmp_path / "essais.png"))
+    for phase in (Phase.ANNULES, Phase.FINI):
+        f.b_essais.click()
+        attendre(f)
+        attendre(f)
+        assert p.essais.suivi.phase is phase
+    assert p.windows.instantane() == depart and not p.essais.suivi.retour and not f.messages
+
+
 # ---------------------------------------------------------------- onglet carte graphique
 def test_carte_rien_avant_d_ouvrir_l_onglet(ouvrir):
     f = ouvrir()
