@@ -87,7 +87,10 @@ def ecrire(ruche: Ruche, cle: str, nom: str, valeur: Valeur) -> None:
     a, h = _fonctions(), t.HKEY()
     _exiger(a.RegCreateKeyExW(RACINES[ruche], cle, 0, None, 0, ECRIRE, None, ctypes.byref(h), None), cle)
     try:
-        _exiger(a.RegSetValueExW(h, nom, 0, valeur.type, valeur.donnees, len(valeur.donnees)), nom)
+        # Windows regarde après la fin d'un texte sans zéro final et, s'il y trouve un zéro, l'ajoute : la valeur remise
+        # ne serait plus celle d'origine. Ces octets, jamais écrits, l'en empêchent.
+        suite = valeur.donnees + b"\xff" * 4
+        _exiger(a.RegSetValueExW(h, nom, 0, valeur.type, suite, len(valeur.donnees)), nom)
     finally:
         a.RegCloseKey(h)
 
