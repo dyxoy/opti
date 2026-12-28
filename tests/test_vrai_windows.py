@@ -276,32 +276,46 @@ def test_compte_modifiable():
 
 
 def test_fenetre_sur_le_vrai_windows(w):
-    """S'ouvre, lit tout, ne change rien. Ces machines ont Windows Server et pas de carte graphique."""
+    """Un profil entier appliqué puis annulé par la fenêtre. Ces machines n'ont pas de carte graphique."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
     from optimiseur import pc
+    from optimiseur.catalogue.profils import PROFILS
     from optimiseur.interface.fenetre import CARTE, Fenetre
     from tests.galerie import attendre
 
     app = QApplication.instance() or QApplication([])
     avant = etat_complet(w)
     p = pc.reel()
-    assert p.lecture_seule in (pc.WINDOWS_10, "gere") and not p.demonstration
-    f = Fenetre(p, confirmer=lambda *_: False)
+    assert p.lecture_seule is None and not p.demonstration
+    f = Fenetre(p, confirmer=lambda *_: True)
     messages = []
     f.informer = lambda *a: messages.append(a)
     f.show()
     attendre(f, 120)
     print(f.bilan, {i: x.statut.value for i, x in f.lignes.items()}, list(f.b_programmes))
-    assert not messages and f.bilan.windows and f.bilan.processeur
-    assert not any(x.case.isEnabled() for x in f.lignes.values())
-    assert len({x.statut for x in f.lignes.values()}) > 1
+    assert not messages and f.bilan.windows and f.bilan.processeur and not f.choisies()
+    assert etat_complet(w) == avant  # ouvrir ne change rien
     f.aller(CARTE)
     app.processEvents()
     assert f.gpu.fenetre is None and f.gpu.v.count() == 1  # « carte inaccessible », sans planter
+
+    f.choisir_profil("allege")
+    choisies = [o.id for o in f.choisies()]
+    f.b_appliquer.click()
+    attendre(f, 120)  # appliquer, puis relire
+    attendre(f, 120)
+    faites = [i for i in choisies if f.lignes[i].statut is Statut.APPLIQUEE]
+    print("choisies", choisies, "faites", faites, messages)
+    f.b_tout_annuler.click()
+    attendre(f, 120)
+    attendre(f, 120)
     f.close()
-    assert not f.isVisible() and etat_complet(w) == avant
+    assert len(faites) > 15 and set(faites) <= set(PROFILS["allege"]) and faites == choisies
+    assert not messages and not f.isVisible() and not p.moteur.actifs()
+    apres = etat_complet(w)
+    assert {k: (avant[k], apres[k]) for k in avant if avant[k] != apres[k]} == {}
 
 
 def etat_complet(w):
