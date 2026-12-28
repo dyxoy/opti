@@ -10,10 +10,24 @@ Optimiseur Windows 11 (produit principal). Gpu-auto-tweak en est l'onglet « Car
 
 ## Commandes
 - Copie intacte ? `python scripts/synchroniser_gpu.py verifier`
-- Tests d'opti : `python -m pytest -q tests`
-- Gpu-auto-tweak : depuis `gpu-auto-tweak/`, commandes de son `CLAUDE.md`
+- Installation : `pip install -e "./gpu-auto-tweak[dev]"` (PySide6, pytest, ruff) et les bibliothèques de Qt (voir `gpu-auto-tweak/CLAUDE.md`)
+- Tests d'opti : `python -m pytest -q tests` ; style : `ruff check .` ; contrôle : `python scripts/verifier_ecritures.py`
+- Démonstration (PC imaginaire) : `python -m optimiseur` ; images de tous les écrans : `python -m tests.galerie dossier`
+
+## Pièges
+- Fenêtre : toute lecture ou écriture de Windows passe par `Fenetre.travailler` (hors du fil de Qt, une seule à la fois, refusée pendant une recherche sur la carte). Elle ne se ferme pas au milieu d'un changement.
+- L'onglet « Carte graphique » contient la vraie `FenetreAccueil` ; elle se ferme par `OngletGpu.fermer`, sinon l'origine de la carte n'est pas remise.
+- Une clé de registre à créer sous un endroit protégé (HKLM\SYSTEM) ne pourrait pas être retirée : l'option devient « sans objet ».
+- Fichiers effacés par poignée (`windows/fichiers.py`), après contrôle du vrai chemin : jamais `unlink` ou `rmtree`.
+- Journaux GitHub lisibles : `gh api repos/dyxoy/opti/actions/jobs/<id>/logs`.
+
+## Gpu-auto-tweak
+- Depuis `gpu-auto-tweak/`, commandes de son `CLAUDE.md`
 
 ## Règles
 - Celles de `gpu-auto-tweak/CLAUDE.md` valent ici : jamais de vrai matériel depuis Claude, textes en français dans `tr("…")`, « à tester sur le PC » pour ce qui n'est pas prouvé.
 - Liste noire de `SPEC.md` §2.1 : jamais modifiée, même en mode expert.
+- Toute écriture passe par `Moteur` puis `windows/base.py`, qui contrôlent chacun la liste noire. Une fiche ne contient que des actions connues, jamais une commande. `verifier_ecritures.py` échoue sinon.
+- Jamais `python -m optimiseur --vrai-windows` ni `tests/test_vrai_windows.py` ailleurs que sur les machines Windows de GitHub ou dans le faux PC.
+- `Option.prouvee` (`catalogue/fiche.py`) : remplie seulement après l'étape 9 du SPEC, édition par édition. Une version publique ne montre que les options prouvées.
 - README.md en anglais, README.fr.md en français : modifier les deux.

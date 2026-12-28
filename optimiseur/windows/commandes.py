@@ -43,6 +43,17 @@ def arguments(script: str, nom: str = "") -> list[str]:
             "$env:PSModulePath = $PSHOME + '\\Modules'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; " + corps]
 
 
+# Pages de Paramètres que le logiciel peut ouvrir. Il n'y change rien : la personne décide là-bas.
+PAGES = {"applications": "ms-settings:appsfeatures", "stockage": "ms-settings:storagesense",
+         "ecran": "ms-settings:display-advanced", "store": "ms-windows-store://home"}
+
+
+def ouvrir_page(page: str) -> None:
+    code = ctypes.WinDLL("shell32").ShellExecuteW(None, "open", PAGES[page], None, None, 1)  # type: ignore[attr-defined]
+    if code <= 32:
+        raise ErreurWindows(f"page de Windows ({code})")
+
+
 def powershell(script: str, nom: str = "") -> str:
     exe = dossier_systeme() / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     # Sans les variables qui feraient charger du code étranger avec les droits administrateur (profileur de .NET…).

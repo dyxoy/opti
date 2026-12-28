@@ -132,8 +132,8 @@ class WindowsReel(Windows):
         ctypes.WinDLL("user32").SystemParametersInfoW(SPI_SETMOUSE, 0, (ctypes.c_int * 3)(*nombres), 0)  # type: ignore[attr-defined]
 
 
-def sid() -> str:
-    """L'identifiant du compte Windows dont ce programme utilise les réglages."""
+def sid(processus: int | None = None) -> str:
+    """L'identifiant du compte Windows de ce programme, ou de celui de la poignée ``processus``."""
     k, a = ctypes.WinDLL("kernel32"), ctypes.WinDLL("advapi32")  # type: ignore[attr-defined]
     k.GetCurrentProcess.restype = t.HANDLE
     a.OpenProcessToken.argtypes = (t.HANDLE, t.DWORD, ctypes.POINTER(t.HANDLE))
@@ -141,7 +141,7 @@ def sid() -> str:
     a.ConvertSidToStringSidW.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
     k.CloseHandle.argtypes, k.LocalFree.argtypes = (t.HANDLE,), (ctypes.c_void_p,)
     jeton = t.HANDLE()
-    if not a.OpenProcessToken(k.GetCurrentProcess(), 0x0008, ctypes.byref(jeton)):  # TOKEN_QUERY
+    if not a.OpenProcessToken(processus or k.GetCurrentProcess(), 0x0008, ctypes.byref(jeton)):  # TOKEN_QUERY
         raise ErreurWindows("compte Windows illisible")
     try:
         tampon, taille = ctypes.create_string_buffer(256), t.DWORD(0)

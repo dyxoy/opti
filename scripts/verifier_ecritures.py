@@ -43,7 +43,8 @@ def problemes(chemin: str, code: str) -> list[str]:
                 dire(n, f"import {m} hors de optimiseur/windows/")
             if m in MODULES_PROGRAMMES and chemin != "windows/commandes.py":
                 dire(n, f"import {m} hors de optimiseur/windows/commandes.py")
-            if m in MODULES_FICHIERS and not dans_windows or m in MODULES_CODE:
+            demo = chemin == "__main__.py" and m == "tempfile"  # le dossier jetable de la démonstration
+            if m in MODULES_FICHIERS and not dans_windows and not demo or m in MODULES_CODE:
                 dire(n, f"import {m} interdit ici")
         if isinstance(n, ast.ImportFrom) and n.module == "os" and not dans_windows:
             dire(n, "from os import … : écrire os.… pour que l'appel soit contrôlé")

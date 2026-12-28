@@ -240,6 +240,70 @@ def test_onedrive_reel(temp):
     assert "illisible" not in x.blocages
 
 
+# ---------------------------------------------------------------- le logiciel entier
+def test_dossier_de_l_historique_protege():
+    """Un compte ordinaire lit, n'écrit pas ; un dossier préparé par quelqu'un d'autre est refusé."""
+    import subprocess
+
+    from optimiseur.windows import coffre
+
+    d = coffre.dossier_protege("opti-essai")
+    try:
+        assert coffre.proprietaire(d) == "S-1-5-32-544"
+        (d / "historique.jsonl").write_text("x")
+        for x in (d, d / "historique.jsonl"):
+            lu = subprocess.run(["icacls", str(x)], capture_output=True, text=True, check=True).stdout
+            print(lu)
+            droits = [ligne.replace(str(x), "").strip() for ligne in lu.splitlines() if ":(" in ligne]
+            assert len(droits) == 3
+            assert [ligne for ligne in droits if "(F)" not in ligne and not ligne.endswith("(R)")] == []
+            assert sum("(F)" in ligne for ligne in droits) == 2
+        assert coffre.dossier_protege("opti-essai") == d and (d / "historique.jsonl").read_text() == "x"
+        subprocess.run(["icacls", str(d), "/setowner", "*S-1-5-32-545"], capture_output=True, check=True)
+        with pytest.raises(ErreurWindows):
+            coffre.dossier_protege("opti-essai")
+    finally:
+        (d / "historique.jsonl").unlink(missing_ok=True)
+        d.rmdir()
+
+
+def test_compte_modifiable():
+    from optimiseur.windows import compte
+
+    raison = compte.raison_lecture_seule()
+    print("lecture seule :", raison)
+    assert raison in (None, compte.GERE)  # administrateur, dans son propre compte
+
+
+def test_fenetre_sur_le_vrai_windows(w):
+    """S'ouvre, lit tout, ne change rien. Ces machines ont Windows Server et pas de carte graphique."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from optimiseur import pc
+    from optimiseur.interface.fenetre import CARTE, Fenetre
+    from tests.galerie import attendre
+
+    app = QApplication.instance() or QApplication([])
+    avant = etat_complet(w)
+    p = pc.reel()
+    assert p.lecture_seule in (pc.WINDOWS_10, "gere") and not p.demonstration
+    f = Fenetre(p, confirmer=lambda *_: False)
+    messages = []
+    f.informer = lambda *a: messages.append(a)
+    f.show()
+    attendre(f, 120)
+    print(f.bilan, {i: x.statut.value for i, x in f.lignes.items()}, list(f.b_programmes))
+    assert not messages and f.bilan.windows and f.bilan.processeur
+    assert not any(x.case.isEnabled() for x in f.lignes.values())
+    assert len({x.statut for x in f.lignes.values()}) > 1
+    f.aller(CARTE)
+    app.processEvents()
+    assert f.gpu.fenetre is None and f.gpu.v.count() == 1  # « carte inaccessible », sans planter
+    f.close()
+    assert not f.isVisible() and etat_complet(w) == avant
+
+
 def etat_complet(w):
     """Tout ce que le catalogue peut toucher, clés comprises."""
     from optimiseur import etats

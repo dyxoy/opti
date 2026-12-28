@@ -22,6 +22,7 @@ SECOURS = "sauvegardes et chiffrement du disque"
 RESEAU = "réseau (IPv6, DNS, TCP)"
 SYSTEME = "partie du système jamais modifiée"
 EDGE = "Edge, WebView2, le Store ou winget"
+ANTIVIRUS = "antivirus ou anti-triche"
 SERVICE = "service absent de la liste permise"
 APPLICATION = "application dont Windows ou les jeux ont besoin"
 INCONNUE = "action inconnue"
@@ -59,7 +60,7 @@ _CLES: tuple[tuple[str, str, str | None, str], ...] = (
     ("HKLM", r"software\\policies\\microsoft\\windows nt\\dnsclient" + _T, None, RESEAU),
     ("HKLM", r"software\\microsoft\\windows nt\\currentversion\\(winlogon|image file execution options|windows|"
              r"silentprocessexit|schedule|multimedia)" + _T, None, SYSTEME),
-    ("*", r"software\\microsoft\\windows\\currentversion\\explorer\\startupapproved" + _T, VERROUILLES, ANTI_TRICHE),
+    ("*", r"software\\microsoft\\windows\\currentversion\\explorer\\startupapproved" + _T, VERROUILLES, ANTIVIRUS),
     ("*", r"software\\(policies\\)?microsoft\\edgeupdate" + _T, None, EDGE),
     ("*", r"software\\policies\\microsoft\\windows\\appinstaller" + _T, None, EDGE),
     ("*", r"software\\policies\\microsoft\\windowsstore" + _T, None, EDGE),

@@ -13,6 +13,9 @@ extend-exclude = ["gpu-auto-tweak"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S602", "S605", "PLW1510"]
 
+[tool.ruff.lint.pycodestyle]
+max-line-length = 130  # les phrases françaises montrées à la personne sont longues
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "gpu-auto-tweak"]
