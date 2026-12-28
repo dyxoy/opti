@@ -1,0 +1,70 @@
+# Tests d'opti et de la copie de Gpu-auto-tweak. Lancé à chaque envoi, et par « synchronisation » avec la version
+# à essayer avant de l'accepter. Cartes graphiques simulées seulement.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      commit:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Version de Gpu-auto-tweak à essayer
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: python scripts/synchroniser_gpu.py copier "$VERSION" "$COMMIT"
+      - name: Copie intacte
+        run: python scripts/synchroniser_gpu.py verifier
+      - name: Bibliothèques système et polices pour Qt (tests de l'interface sans écran)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          for essai in 1 2 3; do
+            sudo timeout -k 10 90 apt-get update &&
+              sudo timeout -k 10 240 apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 \
+                fonts-noto-core fonts-noto-cjk && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Dépendances
+        run: pip install -e "./gpu-auto-tweak[dev]"
+      - name: Tests d'opti
+        run: python -m pytest -q tests
+      - name: Gpu-auto-tweak, écritures par le module de sécurité et fichiers du dépôt
+        shell: bash
+        working-directory: gpu-auto-tweak
+        run: python scripts/verifier_ecritures.py && python scripts/verifier_depot.py --ci
+      - name: Gpu-auto-tweak, programme des ventilateurs (Rust)
+        working-directory: gpu-auto-tweak/ventilateurs
+        run: cargo test --locked
+      - name: Gpu-auto-tweak, tous ses tests
+        working-directory: gpu-auto-tweak
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q

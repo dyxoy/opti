@@ -1,0 +1,100 @@
+# Une nouvelle vraie version de Gpu-auto-tweak arrive ici toute seule :
+#   chercher → tester (Linux et Windows) → enregistrer la copie dans main → publier une nouvelle version d'opti.
+# Un test raté arrête tout : la copie et les versions d'opti restent comme elles étaient.
+#
+# Regardé toutes les heures (GitHub peut prendre du retard). Pour ne pas attendre : onglet Actions →
+# « synchronisation » → « Run workflow ». GitHub coupe les horaires d'un dépôt public sans activité depuis
+# 60 jours : le même onglet propose alors de les remettre.
+name: synchronisation
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: synchronisation  # jamais deux copies en même temps
+
+jobs:
+  chercher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      nouvelle: ${{ steps.recherche.outputs.nouvelle }}
+      version: ${{ steps.recherche.outputs.version }}
+      commit: ${{ steps.recherche.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Nouvelle version de Gpu-auto-tweak ?
+        id: recherche
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # évite la limite des appels sans jeton
+        run: python scripts/synchroniser_gpu.py chercher
+
+  tester:
+    needs: chercher
+    if: needs.chercher.outputs.nouvelle == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+    with:
+      version: ${{ needs.chercher.outputs.version }}
+      commit: ${{ needs.chercher.outputs.commit }}
+
+  # À part, avec le droit d'écrire : aucun code de la nouvelle version n'est exécuté ici.
+  enregistrer:
+    needs: [chercher, tester]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.chercher.outputs.version }}
+      COMMIT: ${{ needs.chercher.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Copie dans main
+        run: |
+          python scripts/synchroniser_gpu.py copier "$VERSION" "$COMMIT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Gpu-auto-tweak $VERSION"
+          git push origin HEAD:main
+
+  publier:
+    needs: [chercher, enregistrer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write  # lancer « publication »
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Tant qu'opti n'a pas sa première version (décidée par la personne qui tient le projet), rien n'est publié.
+      - name: Nouvelle version d'opti
+        run: |
+          derniere=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          if [ -z "$derniere" ]; then
+            echo "::notice::opti n'a pas encore de première version : copie faite, rien à publier."
+            exit 0
+          fi
+          [[ "$derniere" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "::error::version inattendue : $derniere"; exit 1; }
+          suivante="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+          gh workflow run publication.yml --ref main -f version="$suivante"
+          echo "::notice::publication de $suivante lancée"
